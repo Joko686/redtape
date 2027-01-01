@@ -168,3 +168,8 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" dist/* --verify-tag \
             --title "redtape $VERSION" --notes-file release-notes.md
+
+  # The action downloads the release it has just become.
+  published:
+    needs: publish
+    uses: ./.github/workflows/published.yml

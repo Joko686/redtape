@@ -1,0 +1,41 @@
+name: Published
+
+# Uses the action the way others do: it downloads the release that action.yml names.
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+    paths: [.github/workflows/published.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  action:
+    name: action (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          printf '<!-- redtape -->\n```console\n$ git --version\n%s\n```\n' "$(git --version)" > current.md
+          printf '<!-- redtape -->\n```console\n$ git --version\ngit version 1.0\n```\n' > outdated.md
+      - uses: ./
+        with:
+          readme: current.md
+      - id: outdated
+        continue-on-error: true
+        uses: ./
+        with:
+          readme: outdated.md
+      - name: The outdated README must fail
+        run: test "${{ steps.outdated.outcome }}" = failure

@@ -22,7 +22,8 @@ if [ -z "$PROGRAM" ]; then
     want=$(awk -v f="$name.$end" '$2 == f { print $1 }' SHA256SUMS)
     if command -v sha256sum > /dev/null; then got=$(sha256sum "$name.$end"); else got=$(shasum -a 256 "$name.$end"); fi
     if [ -z "$want" ] || [ "${got%% *}" != "$want" ]; then echo "::error::$name.$end does not have the published checksum"; exit 2; fi
-    if [ $end = zip ]; then unzip -q "$name.$end"; else tar -xzf "$name.$end"; fi
+    # Git Bash has no unzip on a runner, but the tar of Windows reads zip files.
+    if [ $end = zip ]; then "$(cygpath "$SYSTEMROOT")/System32/tar.exe" -xf "$name.$end"; else tar -xzf "$name.$end"; fi
   )
   PROGRAM="$work/$name/redtape"
 fi
