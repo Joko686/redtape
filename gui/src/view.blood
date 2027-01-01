@@ -1,0 +1,360 @@
+/// How the window looks. Colours and proportions follow the shared design of these tools.
+namespace redtape.gui
+
+priv struct Look {
+    back: ui.Color
+    card: ui.Color
+    ink: ui.Color
+    soft: ui.Color
+    line: ui.Color
+    idle: ui.Color
+    bad: ui.Color
+    good: ui.Color
+    hit: ui.Color
+}
+
+priv fn rgb(v: u32) -> ui.Color { ui.Color.from_rgb(v, 1.0) }
+
+priv fn look(dark: bool) -> Look {
+    if dark {
+        Look { back: rgb(0x1b2329), card: rgb(0x242e35), ink: rgb(0xeaf0f3), soft: rgb(0xa3b1bb), line: rgb(0x3b4851), idle: rgb(0x3d4a53), bad: rgb(0xff8d7c), good: rgb(0x5fcdb3), hit: rgb(0x5a2c27) }
+    } else {
+        Look { back: rgb(0xe9edef), card: rgb(0xfbfcfc), ink: rgb(0x18222a), soft: rgb(0x4f5d68), line: rgb(0xc3ccd2), idle: rgb(0xc9d1d6), bad: rgb(0xb3301f), good: rgb(0x1b7565), hit: rgb(0xf7d9d3) }
+    }
+}
+
+priv fn font(pt: f32, face: u8) -> ui.Font { ui.Font.sized(pt, face) }
+
+priv fn text(mut v: ui.View<Msg>, key: str, t: str, pt: f32, face: u8, colour: ui.Color) {
+    v.text_box(key, t, .Fill, .Hug, v.style(ui.Style { font: font(pt, face), color: .Some(colour) }))
+}
+
+pub fn draw(s: State, mut v: ui.View<Msg>) {
+    let c = look(s.dark)
+    let page = v.style(ui.Style { bg: .Some(c.back) })
+    v.scroll("page", ui.Box { h: .Fill, style: page }) { mut v =>
+        v.col("content", ui.Box { gap: 20.0, max_w: 1_000.0, pad: ui.Insets { left: 40.0, top: 28.0, right: 40.0, bottom: 40.0 } }) { mut v =>
+            head(mut v, s, c)
+            choose(mut v, s, c)
+            run(mut v, s, c)
+            if s.phase is .Done { outcome(mut v, s, c) } else { commands(mut v, s, c) }
+        }
+    }
+    v.key(ui.KeyIn.Enter, ui.Mods {}, .Check)
+    if s.phase is .Running { v.key(ui.KeyIn.Escape, ui.Mods {}, .Cancel) }
+}
+
+priv fn head(mut v: ui.View<Msg>, s: State, c: Look) {
+    v.row("head", ui.Box { gap: 16.0, align: .Start }) { mut v =>
+        v.col("title", ui.Box { gap: 4.0 }) { mut v =>
+            text(mut v, "name", "redtape", 30.0, ui.FACE_SEMIBOLD, c.ink)
+            text(mut v, "what", "Runs the commands in your README and checks that the output still matches.", 14.0, ui.FACE_REGULAR, c.soft)
+        }
+        quiet(mut v, "colours", if s.dark { "Use light colours" } else { "Use dark colours" }, c, .Colours)
+    }
+}
+
+/// The yellow button: the one next step.
+priv fn go(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) {
+    let st = v.style(ui.Style {
+        bg: .Some(rgb(0xf2c200)),
+        hover_bg: .Some(rgb(0xffd633)),
+        pressed_bg: .Some(rgb(0xe0b400)),
+        color: .Some(rgb(0x18222a)),
+        radius: 6.0,
+        pad: ui.Insets.xy(22.0, 11.0),
+        font: ui.Font.aligned(14.0, ui.FACE_SEMIBOLD, .Center),
+    })
+    v.button_box(key, label, .Hug, .Hug, st, move msg)
+}
+
+priv fn quiet(mut v: ui.View<Msg>, key: str, label: str, c: Look, move msg: Msg) {
+    let st = v.style(ui.Style {
+        bg: .Some(c.back),
+        hover_bg: .Some(c.card),
+        pressed_bg: .Some(c.card),
+        border: .Some(c.line),
+        hover_border: .Some(c.ink),
+        border_w: 1.0,
+        color: .Some(c.ink),
+        radius: 6.0,
+        pad: ui.Insets.xy(16.0, 11.0),
+        font: ui.Font.aligned(13.5, ui.FACE_REGULAR, .Center),
+    })
+    v.button_box(key, label, .Hug, .Hug, st, move msg)
+}
+
+priv fn choose(mut v: ui.View<Msg>, s: State, c: Look) {
+    v.col("choose", ui.Box { gap: 6.0 }) { mut v =>
+        text(mut v, "label", "README", 13.5, ui.FACE_REGULAR, c.soft)
+        let st = v.style(ui.Style { bg: .Some(c.card), border: .Some(c.line), border_w: 1.0, radius: 6.0, color: .Some(c.ink), pad: ui.Insets.xy(12.0, 0.0), font: font(13.5, ui.FACE_MONO) })
+        v.field("file", "README", s.file, ui.FieldSpec { h: .Fixed(42.0), style: st }) { move file => .Edit { file } }
+        let n = s.total()
+        let other = if s.readme is .Some(r) { r.unmarked.len() } else { 0 }
+        if !s.problem.is_empty() {
+            text(mut v, "problem", s.problem, 14.0, ui.FACE_MEDIUM, c.bad)
+        } else if s.readme.is_some() {
+            let marked = match n {
+                0 => "No command is marked. Put <!-- redtape --> above a code block to check it.",
+                1 => "1 command is marked and will run in an empty folder.",
+                _ => "$n commands are marked and will run in an empty folder.",
+            }
+            let rest = match other {
+                0 => "",
+                1 => " 1 other is not marked and stays untouched.",
+                _ => " $other others are not marked and stay untouched.",
+            }
+            text(mut v, "marked", "$marked$rest", 14.0, ui.FACE_REGULAR, c.soft)
+        }
+    }
+}
+
+priv fn run(mut v: ui.View<Msg>, s: State, c: Look) {
+    let n = s.total()
+    if n == 0 { return }
+    v.row("run", ui.Box { gap: 16.0, align: .Center }) { mut v =>
+        // Yellow is the next step: the check at first, the update once there is a result.
+        match s.phase {
+            .Ready => go(mut v, "check", "Check README", .Check),
+            .Running => quiet(mut v, "cancel", "Cancel", c, .Cancel),
+            .Done => quiet(mut v, "check", "Run again", c, .Check),
+        }
+        text(mut v, "status", s.status, 14.0, ui.FACE_REGULAR, c.soft)
+    }
+    v.row("strip", ui.Box { gap: 2.0, h: .Fixed(28.0), align: .End }) { mut v =>
+        for i in 0u64..n {
+            let (colour, h): (ui.Color, f32) = if s.found is .Some(f) && i < f.results.len() {
+                if f.results[i].verdict is .Current { (c.good, 15.0) } else { (c.bad, 28.0) }
+            } else if s.phase is .Running && i < s.done { (c.soft, 15.0) } else { (c.idle, 5.0) }
+            v.row_ix(i, ui.Box { h: .Fixed(h), style: v.style(ui.Style { bg: .Some(colour) }) }) { _ => {} }
+        }
+    }
+}
+
+/// The marked commands before the run.
+priv fn commands(mut v: ui.View<Msg>, s: State, c: Look) {
+    let .Some(r) = s.readme else { return }
+    if s.total() == 0 { return }
+    v.col("commands", ui.Box { gap: 0.0, style: card_style(mut v, c, 6.0) }) { mut v =>
+        let i = 0u64
+        for b in r.blocks {
+            for x in b.commands {
+                v.row_ix(i, ui.Box { gap: 16.0, align: .Center, pad: ui.Insets.xy(14.0, 7.0) }) { mut v =>
+                    v.text_box("line", "line ${x.line}", .Fixed(72.0), .Hug, v.style(ui.Style { font: font(13.0, ui.FACE_REGULAR), color: .Some(c.soft) }))
+                    text(mut v, "command", x.text, 13.5, ui.FACE_MONO, c.ink)
+                }
+                i += 1
+            }
+        }
+    }
+}
+
+priv fn card_style(mut v: ui.View<Msg>, c: Look, pad: f32) -> ui.StyleId {
+    v.style(ui.Style { bg: .Some(c.card), border: .Some(c.line), border_w: 1.0, radius: 8.0, pad: ui.Insets.all(pad) })
+}
+
+priv fn outcome(mut v: ui.View<Msg>, s: State, c: Look) {
+    let .Some(f) = s.found else { return }
+    let n = f.results.len()
+    let bad = 0u64
+    let failed = false
+    for r in f.results {
+        if !(r.verdict is .Current) { bad += 1 }
+        failed = failed || redtape.check.reason(r).is_some()
+    }
+    let stale = f.images.filter({ i => !(i.state is .Current) }).len()
+    let headline = if bad > 0 {
+        "$bad of $n ${if n == 1 { "command" } else { "commands" }} ${if bad == 1 { "does" } else { "do" }} not match"
+    } else if stale > 0 {
+        "$stale ${if stale == 1 { "image is" } else { "images are" }} out of date"
+    } else {
+        match (s.updated, n) {
+            (true, 1) => "README updated, the command matches",
+            (true, _) => "README updated, all $n commands match",
+            (false, 1) => "The command matches",
+            (false, _) => "All $n commands match",
+        }
+    }
+    v.row("headline", ui.Box { gap: 16.0, align: .Center }) { mut v =>
+        text(mut v, "text", headline, 23.0, ui.FACE_SEMIBOLD, c.ink)
+        if bad + stale > 0 && !failed { go(mut v, "update", "Update README", .Update) }
+    }
+    if failed { text(mut v, "blocked", "The README can be updated once every command runs.", 14.0, ui.FACE_REGULAR, c.soft) }
+    for i in 0u64..n {
+        if !(f.results[i].verdict is .Current) { v.col_ix(i, ui.Box { gap: 12.0, style: card_style(mut v, c, 18.0) }) { mut v => card(mut v, f.results[i], f.file, c) } }
+    }
+    if s.pictures.is_empty() { return }
+    text(mut v, "images", "Images for the README, drawn from this run", 14.0, ui.FACE_REGULAR, c.soft)
+    let room = std.num.min(v.width(), 1_000.0) - 80.0
+    for p in s.pictures {
+        // Side by side as long as the text stays readable, otherwise one below the other.
+        let half = fit(p.light.cols, (room - 16.0) / 2.0)
+        if half >= 0.8 {
+            v.row_at("image", p.line, ui.Box { gap: 16.0, align: .Start }) { mut v =>
+                picture(mut v, "light", p.light, .Light, half)
+                picture(mut v, "dark", p.dark, .Dark, half)
+            }
+        } else {
+            v.col_at("image", p.line, ui.Box { gap: 16.0 }) { mut v =>
+                picture(mut v, "light", p.light, .Light, fit(p.light.cols, room))
+                picture(mut v, "dark", p.dark, .Dark, fit(p.dark.cols, room))
+            }
+        }
+    }
+}
+
+/// Inner distance of a preview from its left and right edge.
+const MARGIN: f32 = 18.0
+
+/// How much a preview of `cols` columns must shrink to fit into `room`.
+pub fn fit(cols: u64, room: f32) -> f32 {
+    std.num.min(1.0, (room - 2.0 * MARGIN) / (cols.to_f32() * COLUMN))
+}
+
+priv fn card(mut v: ui.View<Msg>, r: redtape.check.Result, file: str, c: Look) {
+    let name = std.path.file_name_in(std.path.host_flavor(), file) ?? file.clone()
+    text(mut v, "title", "$name, line ${r.line}: ${r.text}", 15.0, ui.FACE_SEMIBOLD, c.ink)
+    if r.verdict is .Outdated { changes } {
+        let (left, right) = pairs(changes)
+        v.row("both", ui.Box { gap: 16.0, align: .Start }) { mut v =>
+            pane(mut v, "old", "The README says", left, c)
+            pane(mut v, "new", "The command prints", right, c)
+        }
+        return
+    }
+    text(mut v, "why", "The command ${redtape.check.reason(r) ?? ""}", 14.0, ui.FACE_REGULAR, c.bad)
+    let tail: Vec<Part> = []
+    let from = if r.rows.len() > 12 { r.rows.len() - 12 } else { 0 }
+    for i in from..r.rows.len() { tail.push(Part { before: r.rows[i].text(), changed: "", after: "" }) }
+    if !tail.is_empty() { pane(mut v, "output", if from > 0 { "Its last lines" } else { "It printed" }, tail, c) }
+}
+
+/// A line with the piece that differs.
+@derive(Eq, Show)
+pub struct Part {
+    before: str
+    changed: str
+    after: str
+}
+
+/// How many equal lines stay around a difference.
+const AROUND: u64 = 3
+
+/// Both sides of a comparison. Long equal stretches become one line with dots.
+pub fn pairs(changes: Vec<redtape.compare.Change>) -> (Vec<Part>, Vec<Part>) {
+    let left: Vec<Part> = []
+    let right: Vec<Part> = []
+    let i = 0u64
+    while i < changes.len() {
+        if changes[i] is .Same { .. } {
+            let end = i
+            while end < changes.len() && changes[end] is .Same { .. } { end += 1 }
+            let head = if i == 0 { 0 } else { AROUND }
+            let tail = if end == changes.len() { 0 } else { AROUND }
+            for k in i..end {
+                let hidden = end - i > head + tail + 1
+                if hidden && k == i + head {
+                    left.push(Part { before: "\u{22ef}", changed: "", after: "" })
+                    right.push(Part { before: "\u{22ef}", changed: "", after: "" })
+                }
+                if hidden && k >= i + head && k < end - tail { continue }
+                if changes[k] is .Same { text } {
+                    left.push(Part { before: text.clone(), changed: "", after: "" })
+                    right.push(Part { before: text.clone(), changed: "", after: "" })
+                }
+            }
+            i = end
+            continue
+        }
+        let old: Vec<str> = []
+        let new: Vec<str> = []
+        while i < changes.len() && !(changes[i] is .Same { .. }) {
+            match changes[i] {
+                .Missing { text, .. } => old.push(text.clone()),
+                .Added { text } => new.push(text.clone()),
+                .Same { .. } => {},
+            }
+            i += 1
+        }
+        for k in 0..std.num.max(old.len(), new.len()) {
+            let a = old.get_cloned(k) ?? ""
+            let b = new.get_cloned(k) ?? ""
+            let (from, back): (u64, u64) = if k < old.len() && k < new.len() { common_ends(a, b) } else { (0, 0) }
+            if k < old.len() { left.push(part(a, from, back)) }
+            if k < new.len() { right.push(part(b, from, back)) }
+        }
+    }
+    (move left, move right)
+}
+
+priv fn part(s: str, from: u64, back: u64) -> Part {
+    Part { before: s[0..from].clone(), changed: s[from..s.len() - back].clone(), after: s[s.len() - back..s.len()].clone() }
+}
+
+/// How many bytes both lines share at their start and at their end.
+priv fn common_ends(a: str, b: str) -> (u64, u64) {
+    let least = std.num.min(a.len(), b.len())
+    let from = 0u64
+    while from < least && a.byte(from) == b.byte(from) { from += 1 }
+    while !a.is_char_boundary(from) || !b.is_char_boundary(from) { from -= 1 }
+    let back = 0u64
+    while back < least - from && a.byte(a.len() - 1 - back) == b.byte(b.len() - 1 - back) { back += 1 }
+    while !a.is_char_boundary(a.len() - back) || !b.is_char_boundary(b.len() - back) { back -= 1 }
+    (from, back)
+}
+
+priv fn pane(mut v: ui.View<Msg>, key: str, label: str, lines: Vec<Part>, c: Look) {
+    v.col(key, ui.Box { gap: 6.0 }) { mut v =>
+        text(mut v, "label", label, 13.5, ui.FACE_REGULAR, c.soft)
+        let st = v.style(ui.Style { bg: .Some(c.back), radius: 5.0, pad: ui.Insets.all(12.0), clip_children: true })
+        let plain = v.style(ui.Style { font: font(13.5, ui.FACE_MONO), color: .Some(c.ink) })
+        let marked = v.style(ui.Style { bg: .Some(c.hit), radius: 2.0 })
+        v.col("lines", ui.Box { gap: 2.0, style: st }) { mut v =>
+            if lines.is_empty() { text(mut v, "none", "Nothing", 13.5, ui.FACE_REGULAR, c.soft) }
+            for i in 0u64..lines.len() {
+                let l = lines[i]
+                v.row_ix(i, ui.Box { h: .Fixed(20.0), align: .Center }) { mut v =>
+                    if !l.before.is_empty() { v.text("before", l.before, plain) }
+                    if !l.changed.is_empty() { v.row("changed", ui.Box { w: .Hug, style: marked }) { mut v => v.text("text", l.changed, plain) } }
+                    if !l.after.is_empty() { v.text("after", l.after, plain) }
+                }
+            }
+        }
+    }
+}
+
+/// Width of a column of the preview.
+const COLUMN: f32 = 7.8
+
+priv fn packed(c: vt.Rgb) -> ui.Color { rgb(c.r.to_u32() << 16 | c.g.to_u32() << 8 | c.b.to_u32()) }
+
+/// The image with the same grid and the same colours. The window has one weight of this font, so
+/// bold, italic and underlined text looks plain here. `scale` makes it fit.
+priv fn picture(mut v: ui.View<Msg>, key: str, s: Side, theme: redtape.colour.Theme, scale: f32) {
+    let base = theme.base()
+    let st = v.style(ui.Style { bg: .Some(packed(base.back)), border: .Some(packed(base.border)), border_w: 1.0, radius: 8.0, pad: ui.Insets.xy(MARGIN, 16.0), clip_children: true })
+    v.col(key, ui.Box { style: st }) { mut v =>
+        for i in 0u64..s.lines.len() {
+            let cells = s.lines[i].cells
+            v.row_ix(i, ui.Box { h: .Fixed(22.0 * scale), align: .Center }) { mut v =>
+                let at = 0u64
+                while at < cells.len() {
+                    let ink = s.inks[cells[at].ink]
+                    let first = at
+                    let run = ""
+                    let cols = 0u64
+                    while at < cells.len() && cells[at].ink == cells[first].ink {
+                        run.push(cells[at].text)
+                        cols += cells[at].cols
+                        at += 1
+                    }
+                    let look = v.style(ui.Style { font: font(13.0 * scale, ui.FACE_MONO), color: .Some(packed(ink.colour)) })
+                    let back = v.style(ui.Style { bg: if ink.back is .Some(b) { .Some(packed(b)) } else { .None } })
+                    v.row_at("run", first, ui.Box { w: .Fixed(cols.to_f32() * COLUMN * scale), h: .Fill, align: .Center, style: back }) { mut v =>
+                        v.text_box("text", run, .Fill, .Hug, look)
+                    }
+                }
+            }
+        }
+    }
+}

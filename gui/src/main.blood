@@ -1,0 +1,232 @@
+/// The window: the same check as on the command line, with both outputs side by side.
+namespace redtape.gui
+
+@derive(Copy, Eq, Show)
+pub enum Phase { Ready, Running, Done }
+
+pub enum Msg {
+    Edit { file: str }
+    Check
+    Cancel
+    Tick
+    Update
+    Colours
+}
+
+pub struct State {
+    file: str = ""
+    dark: bool = false
+    phase: Phase = .Ready
+    /// The commands of the README, before anything ran.
+    readme: Option<redtape.readme.Readme> = .None
+    /// What is wrong, ready to show.
+    problem: str = ""
+    /// A short note beside the button.
+    status: str = ""
+    done: u64 = 0
+    found: Option<redtape.gui.work.Found> = .None
+    pictures: Vec<Picture> = []
+    updated: bool = false
+    /// A request is with the worker.
+    waiting: bool = false
+}
+
+/// The image of a block, laid out once for each theme.
+pub struct Picture {
+    line: u64
+    light: Side
+    dark: Side
+}
+
+pub struct Side {
+    lines: Vec<redtape.svg.Line>
+    inks: Vec<redtape.svg.Ink>
+    /// Columns of the longest line.
+    cols: u64
+}
+
+/// Number of marked commands.
+pub fn State.total(s: State) -> u64 {
+    let n = 0u64
+    if s.readme is .Some(r) { for b in r.blocks { n += b.commands.len() } }
+    n
+}
+
+/// Leaves a request for the worker and starts looking for the answer.
+priv fn ask(mut s: State, board: std.sync.Mutex<redtape.gui.work.Board>, mut cmds: ui.Cmds<Msg>, request: redtape.gui.work.Request) {
+    board.with { mut b =>
+        b.request = .Some(request.clone())
+        b.stop = false
+        b.outcome = .None
+        b.done = 0
+        b.now = ""
+    }
+    if !s.waiting { cmds.after(std.time.millis(LOOK_MS), .Tick) }
+    s.waiting = true
+}
+
+const LOOK_MS: i64 = 60
+
+/// Shows the commands of another README, or of the same one again.
+priv fn open(mut s: State, board: std.sync.Mutex<redtape.gui.work.Board>, mut cmds: ui.Cmds<Msg>) {
+    s.phase = .Ready
+    s.readme = .None
+    s.found = .None
+    s.pictures = []
+    s.problem = ""
+    s.status = ""
+    s.updated = false
+    if !s.file.trim().is_empty() { ask(mut s, board, mut cmds, .Load { file: s.file.clone() }) }
+}
+
+priv fn start(mut s: State, board: std.sync.Mutex<redtape.gui.work.Board>, mut cmds: ui.Cmds<Msg>) {
+    s.phase = .Running
+    s.found = .None
+    s.pictures = []
+    s.problem = ""
+    s.status = "Starting"
+    s.done = 0
+    ask(mut s, board, mut cmds, .Check { file: s.file.clone() })
+}
+
+/// Takes over what the worker left at the board.
+priv fn tick(mut s: State, board: std.sync.Mutex<redtape.gui.work.Board>, mut cmds: ui.Cmds<Msg>) {
+    let (done, total, now, outcome) = board.with { mut b =>
+        let o = b.outcome.clone()
+        b.outcome = .None
+        (b.done, b.total, b.now.clone(), o)
+    }
+    let .Some(got) = outcome else {
+        if s.phase is .Running && s.status != STOPPING && !now.is_empty() {
+            s.done = done
+            s.status = "Running ${done + 1} of $total: $now"
+        }
+        cmds.after(std.time.millis(LOOK_MS), .Tick)
+        return
+    }
+    s.waiting = false
+    s.status = ""
+    match got {
+        .Loaded { readme, .. } => s.readme = .Some(readme.clone()),
+        .Unreadable { why, .. } => { s.phase = .Ready; s.readme = .None; s.updated = false; s.problem = why.clone() },
+        .Checked { found } => {
+            s.phase = .Done
+            s.done = found.results.len()
+            s.readme = .Some(found.readme.clone())
+            s.pictures = pictures(found)
+            s.found = .Some(found.clone())
+        },
+        .Stopped => { s.phase = .Ready; s.updated = false; s.status = "Stopped" },
+        // Checked again, so the window never claims more than it saw.
+        .Saved => { s.updated = true; start(mut s, board, mut cmds) },
+        .NotSaved { why } => s.problem = why.clone(),
+    }
+}
+
+const STOPPING: str = "Stopping"
+
+/// More lines than this make the window slow and are not what a README image is for.
+const PICTURE_LINES: u64 = 200
+
+priv fn pictures(found: redtape.gui.work.Found) -> Vec<Picture> {
+    let out: Vec<Picture> = []
+    let next = 0u64
+    for b in found.readme.blocks {
+        let shots: Vec<redtape.svg.Shot> = []
+        let good = true
+        for i in next..next + b.commands.len() {
+            let r = found.results[i]
+            good = good && redtape.check.reason(r).is_none()
+            shots.push(redtape.svg.Shot { command: r.text.clone(), rows: [x.clone() for x in r.rows] })
+        }
+        next += b.commands.len()
+        if !good { continue }
+        out.push(Picture { line: b.line, light: side(shots, .Light, b.options.width), dark: side(shots, .Dark, b.options.width) })
+    }
+    out
+}
+
+priv fn side(shots: Vec<redtape.svg.Shot>, theme: redtape.colour.Theme, width: u64) -> Side {
+    let (lines, inks) = redtape.svg.layout(shots, theme, width)
+    lines.truncate(PICTURE_LINES)
+    let cols = 1u64
+    for l in lines {
+        let n = 0u64
+        for c in l.cells { n += c.cols }
+        cols = std.num.max(cols, n)
+    }
+    Side { lines, inks, cols }
+}
+
+pub fn on(mut s: State, move msg: Msg, board: std.sync.Mutex<redtape.gui.work.Board>, mut cmds: ui.Cmds<Msg>) {
+    match move msg {
+        .Edit { file } => if !(s.phase is .Running) && file != s.file {
+            s.file = file
+            open(mut s, board, mut cmds)
+        },
+        .Check => if !(s.phase is .Running) && s.total() > 0 {
+            s.updated = false
+            start(mut s, board, mut cmds)
+        },
+        .Cancel => if s.phase is .Running {
+            board.with { mut b => b.stop = true }
+            s.status = STOPPING
+        },
+        .Tick => tick(mut s, board, mut cmds),
+        .Update => if s.phase is .Done && !s.waiting && s.found is .Some(f) {
+            s.problem = ""
+            ask(mut s, board, mut cmds, .Save { found: f.clone() })
+        },
+        .Colours => s.dark = !s.dark,
+    }
+}
+
+/// What the program takes.
+@derive(cli.Command)
+@cli.Command(name: "redtape-gui", version: "0.1.0", about: "The window of redtape.")
+pub struct Args {
+    @cli.Command(positional: true, help: "The README to open", default: "README.md")
+    file: str,
+    @cli.Command(value_name: "DIR", help: "Search programs in DIR before PATH, as for a fresh build")
+    path: Vec<str>,
+    @cli.Command(help: "Start with dark colours")
+    dark: bool,
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Random, std.sys.Clock } {
+    let a = cli.parse<Args>(std.os.args()) catch { u => return cli.report(u) }
+    let state = State { file: std.path.resolve(a.file) ?? a.file.clone(), dark: a.dark }
+    match redtape.gui.work.load(state.file) {
+        .Loaded { readme, .. } => state.readme = .Some(readme),
+        .Unreadable { why, .. } => state.problem = why,
+        _ => {},
+    }
+    let board = std.sync.Mutex.new(redtape.gui.work.Board { dirs: [std.path.resolve(d) ?? d.clone() for d in a.path] })
+    defer { let _ = std.sync.Mutex.into_inner(move board) }
+    let code = 0u8
+    // The worker may not read the environment itself, so it gets a copy.
+    provide { std.sys.Env.Snapshot } { provide { ui.WindowHost, pty.PtySys, std.os.Libc, std.sys.ProcSys, std.tasks.Tasks = std.tasks.PoolTasks } {
+        scope {
+            let worker: std.tasks.Task<(), std.tasks.NoError> = fork { redtape.gui.work.serve(board) }
+            let theme: ui.tokens.Theme = if a.dark { .Dark } else { .Light }
+            let window = ui.Window.open(1_000.0, 780.0, "redtape", theme, ui.SurfaceMode.Standard {})
+            if window.is_open() {
+                let _ = window.set_min_size(560.0, 420.0)
+                let host = window.host_handle()
+                let scene = ui.Scene.new<Msg>(1_000.0, 780.0)
+                window.run_with(mut scene, mut state, 16, redtape.gui.draw) { mut s, move msg, move cmds =>
+                    on(mut s, move msg, board, mut cmds)
+                    let _ = ui.WindowHost.set_theme(host, if s.dark { 0 } else { 1 })
+                    move cmds
+                }
+            } else {
+                std.sys.Stdio.eprintln("redtape-gui: this system cannot open the window")
+                code = 2
+            }
+            window.close()
+            board.with { mut b => b.quit = true }
+            std.tasks.Task.join_ok<()>(move worker)
+        }
+    } }
+    code
+}

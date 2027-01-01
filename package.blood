@@ -4,7 +4,6 @@ Package {
     version: "0.1.0"
     src: "src"
     entry: "redtape.main"
-    toolchain: "0.0.30"
     ffi: Ffi {}
     deps: [Dep { name: "vt", source: .Blood }, Dep { name: "pty", source: .Blood, allow_ffi: true }]
 }
