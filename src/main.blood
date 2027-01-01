@@ -83,17 +83,23 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Rand
 }
 
 /// Reads `file`, or says on stderr why that is not possible.
-fn load(file: str) -> Option<(str, redtape.readme.Readme)> needs { std.sys.Fs, std.sys.Stdio } {
+fn load(file: str) -> Option<(str, redtape.readme.Readme)> needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     try {
         let text = std.sys.Fs.read_text(file)?
         let readme = redtape.readme.parse(text)?
+        // These are only shown.
+        let mask = redtape.mask.from_env("")
+        for i in 0..readme.unmarked.len() { readme.unmarked[i].text = shown(mask, readme.unmarked[i].text) }
         .Some((text, readme))
     } catch {
-        redtape.readme.BadMark { line, why } => { std.sys.Stdio.eprintln("$file:$line: $why"); .None },
+        redtape.readme.BadMark { line, why } => { std.sys.Stdio.eprintln("$file:$line: ${redtape.visible.text(why)}"); .None },
         std.Malformed { .. } => { std.sys.Stdio.eprintln("redtape: $file is not UTF-8 text"); .None },
         std.sys.IoError { kind, .. } => { std.sys.Stdio.eprintln("redtape: cannot read $file: $kind"); .None },
     }
 }
+
+/// A command without secrets.
+priv fn shown(mask: redtape.mask.Mask, text: str) -> str { mask.for_command(text, []).text(text) }
 
 /// `redtape check`
 fn check(a: CheckArgs) -> u8
@@ -192,20 +198,21 @@ fn image(a: ImageArgs) -> u8
 }
 
 /// `redtape list`
-fn list(file: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+fn list(file: str) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let .Some((_, r)) = load(file) else { return 2 }
+    let mask = redtape.mask.from_env("")
     let out = ""
     let marked = 0u64
     for b in r.blocks {
         for c in b.commands {
             marked += 1
-            out.push("$file:${c.line}  ${c.text}\n")
+            out.push("$file:${c.line}  ${redtape.visible.text(shown(mask, c.text))}\n")
         }
     }
     out.push(if marked == 0 { "No command is marked.\n" } else { "$marked marked, they run with redtape check.\n" })
     if !r.unmarked.is_empty() {
         out.push("\nNot marked, never run:\n")
-        for u in r.unmarked { out.push("$file:${u.line}  ${u.text}\n") }
+        for u in r.unmarked { out.push("$file:${u.line}  ${redtape.visible.text(u.text)}\n") }
     }
     try { std.sys.Stdio.write_out(out)?; 0 } catch { std.sys.IoError { .. } => 2 }
 }
@@ -226,7 +233,7 @@ test "check takes the file it is given" {
 }
 
 test "list shows marked and unmarked commands" {
-    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Env.Test } {
         std.sys.write_text("R.md", "<!-- redtape -->\n```\n$$ tool\n```\n```\n$$ rm x\n```\n")?
         assert list("R.md") == 0
         assert std.sys.Stdio.Capture.stdout_text()? == "R.md:3  tool\n1 marked, they run with redtape check.\n\nNot marked, never run:\nR.md:6  rm x\n"
@@ -234,7 +241,7 @@ test "list shows marked and unmarked commands" {
 }
 
 test "a file that cannot be read or followed gives exit code 2" {
-    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Env.Test } {
         std.sys.write_text("R.md", "<!-- redtape tiemout=3s -->\n```\n$$ tool\n```\n")?
         assert list("R.md") == 2
         assert list("missing.md") == 2

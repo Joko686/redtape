@@ -74,7 +74,8 @@ asking; without an answer nothing is written.
   while the commands ran, it is left alone.
 - An image the README does not show yet is added as `<picture>` below its block.
 
-Image paths are relative to the README and cannot leave its folder.
+Image paths are relative to the README and cannot leave its folder, also not through a link.
+The same holds for `files=`.
 
 ## Masking
 
@@ -87,7 +88,13 @@ Replaced on both sides before anything is compared, printed, saved or drawn:
 | Lines of a private key | `***` |
 | The folder the commands run in | `.` |
 | The home folder | `~` |
-| The user name as a whole word, unless it is an ordinary word such as `runner` | `user` |
+| The user name as a whole word, unless it is an ordinary word such as `runner` or the README shows it in this command | `user` |
+
+The report says when it hid the user name in an output that changed. The output of other people would
+have another name there, so the example is better without it.
+
+Control characters in the commands and lines of a README are written out, as in `\u{1b}`, so that
+`redtape list` shows what would run.
 
 A secret that a program prints in another form, such as Base64, is not recognised.
 

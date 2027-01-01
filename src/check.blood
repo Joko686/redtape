@@ -21,6 +21,8 @@ pub struct Result {
     rows: Vec<redtape.run.Row>
     /// The time limit the mark set, for messages.
     timeout_ms: u64
+    /// Whether the user name was hidden in the output.
+    named: bool = false
 }
 
 /// Runs every marked command of `readme`, which was read from `file`. Programs are searched in `dirs` before `PATH`.
@@ -36,15 +38,17 @@ pub fn all(file: str, readme: redtape.readme.Readme, dirs: Vec<str>, on_start: (
         if !alive() { break }
         let folder = redtape.folder.create()?
         if !b.options.files.is_empty() {
-            let from = std.path.join(std.path.parent_in(std.path.host_flavor(), file) ?? "", b.options.files)
-            try { redtape.folder.fill(folder, from)? } catch { e => {
+            let base = std.path.parent_in(std.path.host_flavor(), file) ?? ""
+            let from = std.path.join(base, b.options.files)
+            try { redtape.folder.no_link(base, b.options.files)?; redtape.folder.fill(folder, from)? } catch { e => {
                 let _ = redtape.folder.remove(move folder)
                 fail e
             } }
         }
-        let mask = redtape.mask.from_env(folder.path)
+        let block_mask = redtape.mask.from_env(folder.path)
         for c in b.commands {
             if !alive() { break }
+            let mask = block_mask.for_command(c.text, c.expected)
             let job = job_of(c, b.options, folder.path.clone(), env.clone())
             let result = Result { text: mask.text(c.text), line: c.line, verdict: .Current, rows: [], timeout_ms: b.options.timeout_ms }
             on_start(out.len(), result.text)
@@ -52,8 +56,9 @@ pub fn all(file: str, readme: redtape.readme.Readme, dirs: Vec<str>, on_start: (
             if !alive() { break }
             match move ran {
                 .Ok(o) => {
+                    result.named = mask.hides_name(o.rows)
                     o.rows = mask.rows(o.rows)
-                    result.verdict = judge([mask.text(l) for l in c.expected], b.options, o)
+                    result.verdict = judge(mask.lines(c.expected), b.options, o)
                     result.rows = o.rows
                 },
                 .Err(e) => result.verdict = .NotStarted { why: if e.kind is .NotFound { "there is no such program" } else { "${e.kind}" } },
@@ -103,7 +108,7 @@ pub fn report(file: str, results: Vec<Result>, images: Vec<redtape.images.File>,
     let s = ""
     let bad = 0u64
     for r in results {
-        let at = "$file:${r.line}  ${r.text}\n"
+        let at = "$file:${r.line}  ${redtape.visible.text(r.text)}\n"
         if r.verdict is .Current {
             s.push("${ink("ok", GREEN, colours)}        $at")
             continue
@@ -111,7 +116,12 @@ pub fn report(file: str, results: Vec<Result>, images: Vec<redtape.images.File>,
         bad += 1
         match r.verdict {
             .Current => {},
-            .Outdated { changes } => { s.push("${ink("outdated", YELLOW, colours)}  $at"); push_changes(mut s, r, changes, colours) },
+            .Outdated { changes } => {
+                s.push("${ink("outdated", YELLOW, colours)}  $at")
+                push_changes(mut s, r, changes, colours)
+                // Someone else's name would stand there on another computer.
+                if r.named { s.push("${PAD}your user name is shown as '${redtape.mask.NAME}'\n") }
+            },
             .WrongEnd { .. } | .NotStarted { .. } | .TooLong => {
                 s.push("${ink("failed", RED, colours)}    $at${PAD}${reason(r) ?? ""}\n")
                 if r.verdict is .WrongEnd { .. } { push_tail(mut s, r.rows) }
@@ -169,7 +179,7 @@ priv fn ink(text: str, code: str, colours: bool) -> str { if colours { "\x1b[${c
 priv fn push_changes(mut s: str, r: Result, changes: Vec<redtape.compare.Change>, colours: bool) {
     for i in 0..changes.len() {
         match changes[i] {
-            .Missing { line, text } => s.push("${PAD}${pad_left(r.line + 1 + line)} ${ink("- $text", RED, colours)}\n"),
+            .Missing { line, text } => s.push("${PAD}${pad_left(r.line + 1 + line)} ${ink("- ${redtape.visible.text(text)}", RED, colours)}\n"),
             .Added { text } => s.push("${PAD}     ${ink("+ $text", GREEN, colours)}\n"),
             .Same { text } => {
                 let near = (i > 0 && !(changes[i - 1] is .Same { .. })) || (i + 1 < changes.len() && !(changes[i + 1] is .Same { .. }))
