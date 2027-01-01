@@ -44,8 +44,9 @@ jobs:
       - run: bash tests/version.sh
       - run: bash tests/e2e.sh
       - run: bash tests/action.sh
+      # The README of redtape itself, its images included.
+      - run: blood build redtape.hello.main -o build/hello${{ env.EXE }}
       - uses: ./
         with:
-          readme: tests/current.md
           path: build
           program: build/redtape
