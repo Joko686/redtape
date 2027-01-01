@@ -1,0 +1,31 @@
+name: redtape
+description: Checks that the commands in a README still print what the README says.
+author: Joko686
+branding:
+  icon: check-square
+  color: yellow
+
+inputs:
+  readme:
+    description: The README to check.
+    default: README.md
+  path:
+    description: Folders to search for programs before PATH, one per line, as for a fresh build.
+    default: ''
+  version:
+    description: The release of redtape to use, without a v.
+    default: '0.1.0'
+  program:
+    description: Path of a redtape program to use instead of a release.
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        README: ${{ inputs.readme }}
+        DIRS: ${{ inputs.path }}
+        VERSION: ${{ inputs.version }}
+        PROGRAM: ${{ inputs.program }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/action.sh"

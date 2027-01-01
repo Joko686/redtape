@@ -41,4 +41,11 @@ jobs:
       - if: runner.os != 'Linux'
         run: blood build redtape.gui.main -o build/redtape-gui${{ env.EXE }}
       - run: blood build redtape.fixture.main -o build/fixture${{ env.EXE }}
+      - run: bash tests/version.sh
       - run: bash tests/e2e.sh
+      - run: bash tests/action.sh
+      - uses: ./
+        with:
+          readme: tests/current.md
+          path: build
+          program: build/redtape

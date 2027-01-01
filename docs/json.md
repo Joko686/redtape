@@ -6,7 +6,8 @@ For programs that run redtape: the report goes to stdout, progress goes to stder
 redtape check README.md --json --progress json
 ```
 
-Each option also works alone. The exit codes stay the same: `0` everything matches, `1` something
+`--report FILE` writes the same JSON to a file and keeps the readable text on stdout. Each option
+also works alone. The exit codes stay the same: `0` everything matches, `1` something
 is out of date or failed (images count too), `2` redtape could not do its work. With exit code `2` stdout is empty
 and stderr says why in plain text.
 
