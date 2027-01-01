@@ -151,6 +151,40 @@ DEPLOY_TOKEN=test-token-123 image "$(native "$work/leak.md")" leak
 if [ -s "$work/leak/2-dark.svg" ]; then pass "the command with the secret is drawn"; else fail "the command with the secret is not drawn"; cat "$work/leak.txt"; fi
 if grep -rqE 'token-123|ghp_' "$work/leak"; then fail "a secret is in an image"; else pass "no secret in the images"; fi
 
+# A README could use a link to get out of its folder.
+mkdir -p "$work/linked" "$work/outside"
+echo secret > "$work/outside/secret.txt"
+if command -v cygpath > /dev/null; then
+  cmd //c "mklink /J $(cygpath -w "$work/linked")\\link $(cygpath -w "$work/outside")" > /dev/null
+else
+  ln -s ../outside "$work/linked/link"
+fi
+for option in image=link/demo files=link; do
+  printf '<!-- redtape %s -->\n```console\n$ fixture ls\nsecret.txt\n```\n' "$option" > "$work/linked/README.md"
+  got=$("$build/redtape" update "$(native "$work/linked/README.md")" --path "$build" --yes 2>&1)
+  if [ $? = 2 ] && [ "$(ls "$work/outside")" = secret.txt ]; then pass "$option does not follow a link"; else fail "$option followed a link"; echo "$got"; fi
+  has "$option: the link is named" "link is a link"
+done
+
+# What a reader of `list` and of the report sees is what would run.
+printf '<!-- redtape shell=sh -->\n```console\n$ echo evil\r\033[2Kharmless\n```\n' > "$work/hidden.md"
+got=$("$build/redtape" list "$(native "$work/hidden.md")")
+has "list writes control characters out" 'echo evil\u{d}\u{1b}[2Kharmless'
+check "a command with control characters" 1 "$(native "$work/hidden.md")"
+if grep -q $'\033' <<< "$got"; then fail "the report obeys the README"; else pass "no control character reaches the terminal"; fi
+
+# The folder of the run has other names, here the one of the shell.
+printf '<!-- redtape shell=sh -->\n```console\n$ pwd\n.\n```\n' > "$work/pwd.md"
+check "the folder of the run as a shell names it" 0 "$(native "$work/pwd.md")"
+
+# Secrets with line endings, and the name of the user.
+printf '<!-- redtape -->\n```console\n$ fixture args first-line-1 second-line-2\n```\n' > "$work/lines.md"
+DEPLOY_TOKEN=$'first-line-1\nsecond-line-2\n' check "a secret of several lines" 1 "$(native "$work/lines.md")"
+if grep -qE 'line-[12]' <<< "$got"; then fail "a line of the secret is in the report"; else pass "every line of the secret is hidden"; fi
+printf '<!-- redtape -->\n```console\n$ fixture args Zenobia\n[Zenobia]\n$ fixture env GREETING\n```\n' > "$work/name.md"
+USER=zenobia USERNAME=zenobia LOGNAME=zenobia "$build/redtape" update "$(native "$work/name.md")" --path "$build" --yes > /dev/null
+if grep -qF '[Zenobia]' "$work/name.md"; then pass "a name the README shows stays"; else fail "the name was replaced"; cat "$work/name.md"; fi
+
 # Updating: asks first, touches nothing else, and a second run has nothing to do.
 mkdir "$work/repo"
 head='# Title  \r\n\r\n<!-- redtape animate=docs/demo -->\r\n```console\r\n$ fixture version\r\nfixture'

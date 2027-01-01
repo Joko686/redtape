@@ -66,6 +66,7 @@ pub fn files(file: str, readme: redtape.readme.Readme, results: Vec<redtape.chec
             for i in first..next { current = current && results[i].verdict is .Current }
             for theme in 0u64..2 {
                 let name = "${b.options.image}-${if theme == 0 { "light" } else { "dark" }}.svg"
+                redtape.folder.no_link(folder, name)?
                 let path = std.path.join(folder, name)
                 let text = if theme == 0 { d.light.clone() } else { d.dark.clone() }
                 let state: State = if !std.sys.Fs.exists(path)? { .Missing } else if varies && current { .Current } else if same(std.sys.Fs.read(path)?, text) { .Current } else { .Outdated }
