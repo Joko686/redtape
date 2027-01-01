@@ -1,0 +1,193 @@
+/// The window without a screen: what it shows and what its buttons do.
+namespace redtape.gui
+
+const README: str = "<!-- redtape -->\n```console\n$$ tool --version\ntool 1.0\n$$ tool list\na\nb\n```\n\n```console\n$$ tool rm\n```\n"
+
+priv fn ready() -> State fails { redtape.readme.BadMark } {
+    State { file: "README.md", readme: .Some(redtape.readme.parse(README)?) }
+}
+
+/// What a run finds when the second command prints `second`.
+priv fn found(second: Vec<str>) -> redtape.gui.work.Found fails { redtape.readme.BadMark } {
+    let readme = redtape.readme.parse(README)?
+    let results: Vec<redtape.check.Result> = []
+    let first: Vec<str> = ["tool 1.0"]
+    for c in readme.blocks[0].commands {
+        let changes = redtape.compare.lines(c.expected, if results.is_empty() { first } else { second }, [])
+        results.push(redtape.check.Result {
+            line: c.line,
+            text: c.text.clone(),
+            verdict: if redtape.compare.is_same(changes) { .Current } else { .Outdated { changes } },
+            rows: [],
+            timeout_ms: 1000,
+        })
+    }
+    redtape.gui.work.Found { file: "README.md", text: README, readme, results, images: [] }
+}
+
+priv fn new_board() -> std.sync.Mutex<redtape.gui.work.Board> { std.sync.Mutex.new(redtape.gui.work.Board {}) }
+
+/// Plays the worker: leaves `outcome` at the board and lets the window look at it.
+priv fn answer(mut s: State, board: std.sync.Mutex<redtape.gui.work.Board>, outcome: redtape.gui.work.Outcome) -> u64 {
+    board.with { mut b => b.outcome = .Some(outcome.clone()) }
+    let cmds = ui.Cmds.new<Msg>()
+    on(mut s, .Tick, board, mut cmds)
+    cmds.len()
+}
+
+/// Everything written in the window.
+priv fn shown(s: State, width: f32) -> str {
+    let (scene, shell) = (ui.Scene.new<Msg>(width, 800.0), ui.FakeShell {})
+    let _ = scene.step_with(s, mut shell, ui.OutlineText {}, draw)
+    scene.slab.v.decl.bytes.view_of().to_str() ?? ""
+}
+
+test "the commands are listed before anything runs" {
+    let t = shown(ready()?, 1_000.0)
+    assert t.contains("2 commands are marked and will run in an empty folder. 1 other is not marked and stays untouched.")
+    assert t.contains("Check README") && t.contains("tool --version") && t.contains("tool list")
+    assert !t.contains("tool rm") && !t.contains("Update README")
+}
+
+test "a check asks the worker, shows how far it is and then the difference" {
+    let (s, board) = (ready()?, new_board())
+    defer { let _ = std.sync.Mutex.into_inner(move board) }
+    let cmds = ui.Cmds.new<Msg>()
+    on(mut s, .Check, board, mut cmds)
+    assert s.phase is .Running && cmds.len() == 1
+    assert board.with { b => b.request is .Some(.Check { file }) && file == "README.md" }
+    board.with { mut b => b.done = 1; b.total = 2; b.now = "tool list" }
+    on(mut s, .Tick, board, mut cmds)
+    assert cmds.len() == 2
+    let t = shown(s, 1_000.0)
+    assert t.contains("Running 2 of 2: tool list") && t.contains("Cancel")
+    assert answer(mut s, board, .Checked { found: found(["a", "c"])? }) == 0
+    t = shown(s, 1_000.0)
+    assert t.contains("1 of 2 commands does not match") && t.contains("README.md, line 5: tool list")
+    assert t.contains("The README says") && t.contains("Update README") && t.contains("Run again")
+}
+
+test "an update is checked again before the window says so" {
+    let (s, board) = (ready()?, new_board())
+    defer { let _ = std.sync.Mutex.into_inner(move board) }
+    let cmds = ui.Cmds.new<Msg>()
+    on(mut s, .Check, board, mut cmds)
+    let _ = answer(mut s, board, .Checked { found: found(["c"])? })
+    on(mut s, .Update, board, mut cmds)
+    assert board.with { b => b.request is .Some(.Save { .. }) }
+    assert answer(mut s, board, .Saved) == 1
+    assert s.phase is .Running && board.with { b => b.request is .Some(.Check { .. }) }
+    let _ = answer(mut s, board, .Checked { found: found(["a", "b"])? })
+    let t = shown(s, 1_000.0)
+    assert t.contains("README updated, all 2 commands match") && !t.contains("Update README")
+    on(mut s, .Check, board, mut cmds)
+    let _ = answer(mut s, board, .Checked { found: found(["a", "b"])? })
+    assert shown(s, 1_000.0).contains("All 2 commands match")
+}
+
+test "an update that cannot be written says why and keeps the result" {
+    let (s, board) = (ready()?, new_board())
+    defer { let _ = std.sync.Mutex.into_inner(move board) }
+    let cmds = ui.Cmds.new<Msg>()
+    on(mut s, .Check, board, mut cmds)
+    let _ = answer(mut s, board, .Checked { found: found(["c"])? })
+    on(mut s, .Update, board, mut cmds)
+    let _ = answer(mut s, board, .NotSaved { why: "README.md was changed in the meantime" })
+    let t = shown(s, 1_000.0)
+    assert t.contains("README.md was changed in the meantime") && t.contains("does not match")
+}
+
+test "a command that fails blocks the update" {
+    let (s, board) = (ready()?, new_board())
+    defer { let _ = std.sync.Mutex.into_inner(move board) }
+    let f = found(["a", "b"])?
+    f.results[1].verdict = .NotStarted { why: "is not installed" }
+    s.phase = .Running
+    let _ = answer(mut s, board, .Checked { found: f })
+    let t = shown(s, 1_000.0)
+    assert t.contains("The README can be updated once every command runs.") && !t.contains("Update README")
+    assert t.contains("is not installed")
+}
+
+test "a cancelled check goes back to the start" {
+    let (s, board) = (ready()?, new_board())
+    defer { let _ = std.sync.Mutex.into_inner(move board) }
+    let cmds = ui.Cmds.new<Msg>()
+    on(mut s, .Check, board, mut cmds)
+    on(mut s, .Cancel, board, mut cmds)
+    assert board.with { b => b.stop } && s.status == "Stopping"
+    // While a check runs, another README cannot be opened.
+    on(mut s, .Edit { file: "other.md" }, board, mut cmds)
+    assert s.file == "README.md"
+    let _ = answer(mut s, board, .Stopped)
+    assert s.phase is .Ready && shown(s, 1_000.0).contains("Check README")
+}
+
+test "another path is read at once and can be wrong" {
+    let (s, board) = (ready()?, new_board())
+    defer { let _ = std.sync.Mutex.into_inner(move board) }
+    let cmds = ui.Cmds.new<Msg>()
+    on(mut s, .Edit { file: "other.md" }, board, mut cmds)
+    on(mut s, .Edit { file: "other2.md" }, board, mut cmds)
+    assert cmds.len() == 1 && board.with { b => b.request is .Some(.Load { file }) && file == "other2.md" }
+    let _ = answer(mut s, board, .Unreadable { file: "other2.md", why: "There is no such file" })
+    let t = shown(s, 1_000.0)
+    assert t.contains("There is no such file") && !t.contains("Check README")
+}
+
+test "every state can be drawn in any width and in both colours" {
+    for w in [320.0f32, 560.0, 1_000.0, 3_000.0] {
+        for dark in [false, true] {
+            let s = ready()?
+            s.dark = dark
+            assert shown(s, w).contains("tool list")
+            let side = Side { lines: [], inks: [], cols: 200 }
+            s.phase = .Done
+            s.found = .Some(found(["a", "\u{e9}"])?)
+            s.pictures = [Picture { line: 1, light: side.clone(), dark: side }]
+            assert shown(s, w).contains("Images for the README")
+        }
+    }
+}
+
+priv fn both(old: str, new: str) -> (Part, Part) {
+    let (a, b) = pairs([.Missing { line: 0, text: old.clone() }, .Added { text: new.clone() }])
+    (a[0].clone(), b[0].clone())
+}
+
+test "only the changed piece of a line is marked" {
+    let (a, b) = both("took 12 ms in all", "took 140 ms in all")
+    assert a == Part { before: "took 1", changed: "2", after: " ms in all" }
+    assert b == Part { before: "took 1", changed: "40", after: " ms in all" }
+    let (c, d) = both("aa", "aaa")
+    assert c.changed == "" && d == Part { before: "aa", changed: "a", after: "" }
+}
+
+test "a mark never cuts a character in two" {
+    let (a, b) = both("x\u{e9}y", "x\u{e8}y")
+    assert a == Part { before: "x", changed: "\u{e9}", after: "y" } && b.changed == "\u{e8}"
+    // U+00E9 is C3 A9 and U+0129 is C4 A9: the last byte is the same.
+    let (c, d) = both("\u{e9}", "\u{129}")
+    assert c.changed == "\u{e9}" && d.changed == "\u{129}"
+}
+
+test "marked lines are whole for any text" (seed: u64, mut random: std.Tape) {
+    let (x, y) = (random.utf8(20), random.utf8(20))
+    let (a, b) = both(x, y)
+    assert "${a.before}${a.changed}${a.after}" == x
+    assert "${b.before}${b.changed}${b.after}" == y
+}
+
+test "long equal stretches are folded" {
+    let same: Vec<redtape.compare.Change> = []
+    for i in 0..20 { same.push(.Same { text: "line $i" }) }
+    same.push(.Added { text: "new" })
+    let (a, b) = pairs(same)
+    assert [p.before.clone() for p in a] == ["\u{22ef}", "line 17", "line 18", "line 19"]
+    assert b.len() == 5 && b[4].changed == "new"
+}
+
+test "a preview shrinks only as far as it must" {
+    assert fit(10, 500.0) == 1.0
+    assert fit(200, 500.0) < 0.5 && fit(200, 500.0) > 0.2
+}
