@@ -141,7 +141,7 @@ priv fn commands(mut v: ui.View<Msg>, s: State, c: Look) {
             for x in b.commands {
                 v.row_ix(i, ui.Box { gap: 16.0, align: .Center, pad: ui.Insets.xy(14.0, 7.0) }) { mut v =>
                     v.text_box("line", "line ${x.line}", .Fixed(72.0), .Hug, v.style(ui.Style { font: font(13.0, ui.FACE_REGULAR), color: .Some(c.soft) }))
-                    text(mut v, "command", x.text, 13.5, ui.FACE_MONO, c.ink)
+                    text(mut v, "command", redtape.visible.text(x.text), 13.5, ui.FACE_MONO, c.ink)
                 }
                 i += 1
             }
@@ -215,7 +215,7 @@ pub fn fit(cols: u64, room: f32) -> f32 {
 
 priv fn card(mut v: ui.View<Msg>, r: redtape.check.Result, file: str, c: Look) {
     let name = std.path.file_name_in(std.path.host_flavor(), file) ?? file.clone()
-    text(mut v, "title", "$name, line ${r.line}: ${r.text}", 15.0, ui.FACE_SEMIBOLD, c.ink)
+    text(mut v, "title", "$name, line ${r.line}: ${redtape.visible.text(r.text)}", 15.0, ui.FACE_SEMIBOLD, c.ink)
     if r.verdict is .Outdated { changes } {
         let (left, right) = pairs(changes)
         v.row("both", ui.Box { gap: 16.0, align: .Start }) { mut v =>

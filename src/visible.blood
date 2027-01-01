@@ -1,0 +1,29 @@
+/// Makes characters visible that a terminal obeys instead of showing. A README could use them to
+/// hide a command from someone who wants to read it before running it.
+namespace redtape.visible
+
+/// `s` with control characters, and those that change the reading direction, as `\u{1b}`.
+pub fn text(s: str) -> str {
+    let out = ""
+    for c in std.text.chars(s) {
+        let code: u32 = c
+        let hides = code < 32 || (code >= 127 && code < 160) || code == 0x061C || code == 0x200B || code == 0x200E || code == 0x200F
+            || (code >= 0x2028 && code <= 0x202E) || (code >= 0x2060 && code <= 0x2069) || code == 0xFEFF
+        if hides { out.push("\\u{${hex(code.to_u64())}}") } else { std.text.push_char(mut out, c) }
+    }
+    out
+}
+
+priv fn hex(n: u64) -> str {
+    let digit: str = std.text.from_scalar(std.enc.hex_digit_lower(n % 16).to_u32())
+    if n < 16 { digit } else { "${hex(n / 16)}$digit" }
+}
+
+test "characters a terminal obeys are written out" {
+    assert text("rm x\r\x1b[2Kls") == "rm x\\u{d}\\u{1b}[2Kls"
+    assert text("a\u{202e}b") == "a\\u{202e}b"
+}
+
+test "everything else stays" {
+    for s in ["", "ls -l", "grüße ▏✓ 日本 👩‍💻"] { assert text(s) == s }
+}
