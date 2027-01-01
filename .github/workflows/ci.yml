@@ -36,6 +36,9 @@ jobs:
       - run: blood lint
       - run: blood test
       - run: mkdir build
-      - run: blood build -o build/redtape${{ env.EXE }}
+      - run: blood build redtape.main -o build/redtape${{ env.EXE }}
+      # The window needs graphics libraries that a Linux runner does not have.
+      - if: runner.os != 'Linux'
+        run: blood build redtape.gui.main -o build/redtape-gui${{ env.EXE }}
       - run: blood build redtape.fixture.main -o build/fixture${{ env.EXE }}
       - run: bash tests/e2e.sh

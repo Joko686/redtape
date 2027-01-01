@@ -1,0 +1,6 @@
+/// The program for the command line and the window. The window is a package of its own because it
+/// needs the graphics libraries of the system, which the command line must not depend on.
+Workspace {
+    members: [".", "gui"]
+    toolchain: "0.0.30"
+}

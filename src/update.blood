@@ -8,6 +8,36 @@ pub struct Unsafe {
     why: str
 }
 
+/// Why the files could not be written. Ready to show.
+@derive(Eq, Show)
+pub struct NotSaved { why: str }
+
+/// Writes the images and then the README, and returns the paths it wrote. `old` is what the README
+/// said when the commands ran: an editor may have saved it since then.
+pub fn save(file: str, old: str, new: str, images: Vec<redtape.images.File>) -> Vec<str> needs { std.sys.Fs, std.os.Libc } fails { NotSaved } {
+    let out: Vec<str> = []
+    try {
+        if std.sys.Fs.lstat(file)?.kind is .Symlink { fail NotSaved { why: "$file is a link, name the file it points to" } }
+        if std.sys.Fs.read_text(file)? != old { fail NotSaved { why: "$file was changed in the meantime, nothing was written" } }
+        for i in images {
+            let folder = std.path.parent_in(std.path.host_flavor(), i.path) ?? ""
+            if !folder.is_empty() { std.sys.Fs.make_dir_all(folder)? }
+            std.sys.Fs.write_atomic(i.path, std.bytes.of_str(i.text).view_of())?
+            out.push(i.path.clone())
+        }
+        if new != old {
+            std.os.replace_file(file, std.bytes.of_str(new).view_of(), .Synced)?
+            out.push(file.clone())
+        }
+    } catch {
+        std.sys.IoError { kind, path } => fail NotSaved { why: "cannot write $path: $kind" },
+        std.Malformed { .. } => fail NotSaved { why: "$file is not UTF-8 text any more, nothing was written" },
+        NotSaved { why } => fail NotSaved { why },
+        e => fail NotSaved { why: "cannot write $file: $e" },
+    }
+    out
+}
+
 /// The README with the printed lines in place of the outdated ones, and with a `<picture>` for
 /// every image it does not show yet.
 pub fn apply(text: str, readme: redtape.readme.Readme, results: Vec<redtape.check.Result>) -> str fails { Unsafe } {

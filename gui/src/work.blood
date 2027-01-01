@@ -1,0 +1,108 @@
+/// Runs checks beside the window, so that it stays usable. The window and the worker meet at a
+/// board: the window leaves a request there and looks at it a few times a second.
+namespace redtape.gui.work
+
+/// What a check found, with everything an update needs.
+pub struct Found {
+    file: str
+    text: str
+    readme: redtape.readme.Readme
+    results: Vec<redtape.check.Result>
+    images: Vec<redtape.images.File>
+}
+
+pub enum Request {
+    /// Only read the README, run nothing.
+    Load { file: str }
+    Check { file: str }
+    Save { found: Found }
+}
+
+pub enum Outcome {
+    Loaded { file: str, readme: redtape.readme.Readme }
+    /// The README cannot be read or followed. `why` is ready to show.
+    Unreadable { file: str, why: str }
+    Checked { found: Found }
+    Stopped
+    Saved
+    NotSaved { why: str }
+}
+
+pub struct Board {
+    request: Option<Request> = .None
+    /// Searched for programs before `PATH`.
+    dirs: Vec<str> = []
+    stop: bool = false
+    quit: bool = false
+    done: u64 = 0
+    total: u64 = 0
+    now: str = ""
+    outcome: Option<Outcome> = .None
+}
+
+/// Waits for requests until the window closes.
+pub fn serve(board: std.sync.Mutex<Board>)
+    needs { std.sys.Env, std.sys.Fs, std.sys.Random, std.sys.Clock, pty.PtySys, std.os.Libc, std.sys.ProcSys }
+{
+    loop {
+        let (quit, request) = board.with { mut b =>
+            let r = b.request.clone()
+            b.request = .None
+            (b.quit, r)
+        }
+        if quit { return }
+        let .Some(r) = request else {
+            std.time.sleep(std.time.millis(20))
+            continue
+        }
+        let outcome = match r {
+            .Load { file } => load(file),
+            .Check { file } => check(board, file),
+            .Save { found } => save(found),
+        }
+        // A newer request makes this answer worthless.
+        board.with { mut b => if b.request.is_none() { b.outcome = .Some(outcome) } }
+    }
+}
+
+/// Reads a README without running anything.
+pub fn load(file: str) -> Outcome needs { std.sys.Fs } {
+    try {
+        .Loaded { file: file.clone(), readme: redtape.readme.parse(std.sys.Fs.read_text(file)?)? }
+    } catch {
+        redtape.readme.BadMark { line, why } => .Unreadable { file: file.clone(), why: "Line $line: $why" },
+        std.Malformed { .. } => .Unreadable { file: file.clone(), why: "This file is not UTF-8 text" },
+        std.sys.IoError { kind, .. } => .Unreadable { file: file.clone(), why: if kind is .NotFound { "There is no such file" } else { "The file cannot be read: $kind" } },
+    }
+}
+
+priv fn check(board: std.sync.Mutex<Board>, file: str) -> Outcome
+    needs { std.sys.Env, std.sys.Fs, std.sys.Random, std.sys.Clock, pty.PtySys, std.os.Libc, std.sys.ProcSys }
+{
+    try {
+        let text = std.sys.Fs.read_text(file)?
+        let readme = redtape.readme.parse(text)?
+        let total = 0u64
+        for b in readme.blocks { total += b.commands.len() }
+        let dirs = board.with { mut b => b.total = total; [d.clone() for d in b.dirs] }
+        let results = redtape.check.all(readme, dirs, { done, text => board.with { mut b => b.done = done; b.now = text.clone() } }, { => board.with { b => !b.stop && !b.quit } })?
+        if results.len() < total { return .Stopped }
+        let images = redtape.images.files(file, readme, results)?
+        .Checked { found: Found { file: file.clone(), text, readme, results, images } }
+    } catch {
+        redtape.readme.BadMark { line, why } => .Unreadable { file: file.clone(), why: "Line $line: $why" },
+        std.Malformed { .. } => .Unreadable { file: file.clone(), why: "This file is not UTF-8 text" },
+        std.sys.IoError { kind, path } => .Unreadable { file: file.clone(), why: "$path: $kind" },
+    }
+}
+
+priv fn save(f: Found) -> Outcome needs { std.sys.Fs, std.os.Libc } {
+    try {
+        let new = redtape.update.apply(f.text, f.readme, f.results)?
+        let _ = redtape.update.save(f.file, f.text, new, f.images.filter({ i => !(i.state is .Current) }))?
+        .Saved
+    } catch {
+        redtape.update.Unsafe { line, why } => .NotSaved { why: "Line $line: $why" },
+        redtape.update.NotSaved { why } => .NotSaved { why },
+    }
+}

@@ -104,9 +104,9 @@ fn check(a: CheckArgs) -> u8
         for b in r.blocks { total += b.commands.len() }
         let tell = a.progress == ProgressKind.Json
         if tell { say(redtape.json.progress(.Started, 0, total, a.file)) }
-        let results = redtape.check.all(r, dirs) { done, text =>
+        let results = redtape.check.all(r, dirs, { done, text =>
             if tell { say(redtape.json.progress(.Step, done, total, text)) }
-        }?
+        }, { => true })?
         let images = redtape.images.files(a.file, r, results)?
         std.sys.Stdio.write_out(if a.json { redtape.json.report(a.file, r, results, images) } else { redtape.check.report(a.file, results, images) })?
         if tell { say(redtape.json.progress(.Finished, total, total, a.file)) }
@@ -123,12 +123,8 @@ fn update(a: UpdateArgs) -> u8
 {
     let .Some((old, r)) = load(a.file) else { return 2 }
     try {
-        if std.sys.Fs.lstat(a.file)?.kind is .Symlink {
-            std.sys.Stdio.eprintln("redtape: ${a.file} is a link, name the file it points to")
-            return 2
-        }
         let dirs = [std.path.resolve(d)? for d in a.path]
-        let results = redtape.check.all(r, dirs) { _, _ => {} }?
+        let results = redtape.check.all(r, dirs, { _, _ => {} }, { => true })?
         let images = redtape.images.files(a.file, r, results)?
         std.sys.Stdio.write_out(redtape.check.report(a.file, results, images))?
         if results.any({ x => redtape.check.reason(x).is_some() }) {
@@ -142,29 +138,11 @@ fn update(a: UpdateArgs) -> u8
             std.sys.Stdio.eprintln("redtape: nothing was written")
             return 1
         }
-        // An editor may have saved the file while the commands ran or the question stood.
-        if std.sys.Fs.read_text(a.file)? != old {
-            std.sys.Stdio.eprintln("redtape: ${a.file} was changed in the meantime, nothing was written")
-            return 2
-        }
-        for i in stale {
-            let folder = std.path.parent_in(std.path.host_flavor(), i.path) ?? ""
-            if !folder.is_empty() { std.sys.Fs.make_dir_all(folder)? }
-            std.sys.Fs.write_atomic(i.path, std.bytes.of_str(i.text).view_of())?
-            std.sys.Stdio.write_out("wrote ${i.path}\n")?
-        }
-        if new != old {
-            let wrote = try std.os.replace_file(a.file, std.bytes.of_str(new).view_of(), .Synced)
-            if wrote is .Err(e) {
-                std.sys.Stdio.eprintln("redtape: cannot write ${a.file}: $e")
-                return 2
-            }
-            std.sys.Stdio.write_out("wrote ${a.file}\n")?
-        }
+        for path in redtape.update.save(a.file, old, new, stale)? { std.sys.Stdio.write_out("wrote $path\n")? }
         0
     } catch {
         redtape.update.Unsafe { line, why } => { std.sys.Stdio.eprintln("${a.file}:$line: $why, nothing was written"); 1 },
-        std.Malformed { .. } => { std.sys.Stdio.eprintln("redtape: ${a.file} is not UTF-8 text"); 2 },
+        redtape.update.NotSaved { why } => { std.sys.Stdio.eprintln("redtape: $why"); 2 },
         std.sys.IoError { kind, path } => { std.sys.Stdio.eprintln("redtape: $path: $kind"); 2 },
     }
 }
@@ -188,7 +166,7 @@ fn image(a: ImageArgs) -> u8
     let .Some((_, r)) = load(a.file) else { return 2 }
     try {
         let dirs = [std.path.resolve(d)? for d in a.path]
-        let results = redtape.check.all(r, dirs) { _, _ => {} }?
+        let results = redtape.check.all(r, dirs, { _, _ => {} }, { => true })?
         let bad = results.filter({ x => redtape.check.reason(x).is_some() })
         if !bad.is_empty() {
             std.sys.Stdio.write_out(redtape.check.report(a.file, bad, []))?
