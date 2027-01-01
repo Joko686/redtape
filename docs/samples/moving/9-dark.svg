@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="372" height="128" viewBox="0 0 372 128" role="img" xml:space="preserve">
+<title>Terminal: fixture version; fixture colour</title>
+<style>
+text{font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono','Liberation Mono',monospace;white-space:pre}
+path{shape-rendering:crispEdges}
+.c0{fill:#e6edf3}
+.c1{fill:#8d96a0}
+.c2{fill:#3fb950}
+.c3{fill:#ff7b72;font-weight:600}
+.t{transform:translateX(372px)}
+@media (prefers-reduced-motion:no-preference){
+.l1{animation:l1 8015ms step-end infinite}@keyframes l1{0%{opacity:0}19.026%,to{opacity:1}}
+.l2{animation:l2 8015ms step-end infinite}@keyframes l2{0%{opacity:0}31.004%,to{opacity:1}}
+.l3{animation:l3 8015ms step-end infinite}@keyframes l3{0%{opacity:0}49.344%,to{opacity:1}}
+.t0{animation:t0 8015ms linear infinite}@keyframes t0{0%{transform:none;animation-timing-function:step-end}4.366%{transform:none;animation-timing-function:steps(15)}14.660%{transform:translateX(126px);animation-timing-function:step-end}19.026%,to{transform:translateX(372px)}}
+.t2{animation:t2 8015ms linear infinite}@keyframes t2{0%{transform:translateX(372px);animation-timing-function:step-end}31.004%{transform:none;animation-timing-function:step-end}35.371%{transform:none;animation-timing-function:steps(14)}44.978%{transform:translateX(117.6px);animation-timing-function:step-end}49.344%,to{transform:translateX(372px)}}
+}
+</style>
+<rect x="0.5" y="0.5" width="371" height="127" rx="7.5" fill="#0d1117"/>
+<g class="l0"><text class="c1" x="18" y="33">$</text><text class="c0" x="34.8" y="33" textLength="126">fixture version</text></g>
+<g class="t t0"><path fill="#0d1117" d="M34.8 16h372v24h-372z"/><path class="c0" d="M34.8 19h8.4v18h-8.4z"/></g>
+<g class="l1"><text class="c0" x="18" y="57" textLength="109.2">fixture 2.0.0</text></g>
+<g class="l2"><text class="c1" x="18" y="81">$</text><text class="c0" x="34.8" y="81" textLength="117.6">fixture colour</text></g>
+<g class="t t2"><path fill="#0d1117" d="M34.8 64h372v24h-372z"/><path class="c0" d="M34.8 67h8.4v18h-8.4z"/></g>
+<g class="l3"><text class="c2" x="18" y="105" textLength="42">green</text><text class="c3" x="68.4" y="105" textLength="67.2">bold red</text><text class="c0" x="144" y="105" textLength="42">plain</text></g>
+<rect x="0.5" y="0.5" width="371" height="127" rx="7.5" fill="none" stroke="#30363d"/>
+</svg>

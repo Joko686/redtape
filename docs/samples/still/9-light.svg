@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="372" height="128" viewBox="0 0 372 128" role="img" xml:space="preserve">
+<title>Terminal: fixture version; fixture colour</title>
+<style>
+text{font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono','Liberation Mono',monospace;white-space:pre}
+path{shape-rendering:crispEdges}
+.c0{fill:#1f2328}
+.c1{fill:#59636e}
+.c2{fill:#116329}
+.c3{fill:#cf222e;font-weight:600}
+</style>
+<rect x="0.5" y="0.5" width="371" height="127" rx="7.5" fill="#ffffff"/>
+<text class="c1" x="18" y="33">$</text><text class="c0" x="34.8" y="33" textLength="126">fixture version</text>
+<text class="c0" x="18" y="57" textLength="109.2">fixture 2.0.0</text>
+<text class="c1" x="18" y="81">$</text><text class="c0" x="34.8" y="81" textLength="117.6">fixture colour</text>
+<text class="c2" x="18" y="105" textLength="42">green</text><text class="c3" x="68.4" y="105" textLength="67.2">bold red</text><text class="c0" x="144" y="105" textLength="42">plain</text>
+<rect x="0.5" y="0.5" width="371" height="127" rx="7.5" fill="none" stroke="#d1d9e0"/>
+</svg>

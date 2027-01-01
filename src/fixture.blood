@@ -12,6 +12,18 @@ priv fn act(a: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, s
         "version" => say("fixture 2.0.0\n")?,
         "args" => for i in 1..a.len() { say("[${a[i]}]\n")? },
         "colour" => say("\x1b[32mgreen\x1b[0m \x1b[1;31mbold red\x1b[0m plain\n")?,
+        // Everything an image has to draw.
+        "styles" => {
+            for i in 0..16 { say("\x1b[${if i < 8 { 30 + i } else { 82 + i }}mcolour\x1b[0m ")? }
+            say("\n")?
+            for i in 0..16 { say("\x1b[${if i < 8 { 40 + i } else { 92 + i }}m back \x1b[0m ")? }
+            say("\n\x1b[1mbold\x1b[0m \x1b[2mdim\x1b[0m \x1b[3mitalic\x1b[0m \x1b[4munderline\x1b[0m \x1b[9mstrike\x1b[0m \x1b[7m reverse \x1b[0m \x1b[38;5;208morange\x1b[0m \x1b[38;2;255;255;0mbright\x1b[0m\n")?
+            say("<tag a=\"1\"> & 'quotes'\n")?
+            say("wide 日本語 | äöüß | ✓ ✗ ● → |\n")?
+            say("╭──────╮ ┏━━━┳━━┓ ╔══╦══╗ ▁▂▃▄▅▆▇█\n")?
+            say("│ box  │ ┡━━━╇━━┩ ╠══╬══╣ ░░▒▒▓▓██\n")?
+            say("╰──────╯ └───┴──┘ ╚══╩══╝ ███▌▐▎▚▞\n")?
+        },
         // Changes the colour in the middle of the text.
         "colour-split" => {
             let t = a.get_cloned(1) ?? ""

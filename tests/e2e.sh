@@ -112,4 +112,18 @@ if [ $? = 1 ]; then pass "the JSON report keeps the exit code"; else fail "the J
 if node tests/json.js "$work/report.json" "$work/progress.txt"; then pass "report and progress are valid"; else fail "report or progress are wrong"; fi
 if grep -qF token-123 "$work/report.json" "$work/progress.txt"; then fail "a secret is in the JSON output"; else pass "no secret in the JSON output"; fi
 
+# Images: the same on every system, so they are compared with the samples in docs/.
+image() { "$build/redtape" image "$1" --path "$build" --out "$(native "$work/$2")" ${3:+"$3"} > "$work/$2.txt" 2>&1; }
+image tests/images.md still; code=$?
+image tests/images.md moving --animate
+if [ $code = 0 ]; then pass "images are drawn"; else fail "images: exit code $code"; cat "$work/still.txt"; fi
+for kind in still moving; do
+  if diff -r "$work/$kind" "docs/samples/$kind" > "$work/diff.txt"; then pass "$kind: the same bytes as in docs/samples"; else fail "$kind: not the same as docs/samples"; head -c 3000 "$work/diff.txt"; fi
+done
+image tests/outdated.md failing
+if [ $? = 1 ] && [ ! -e "$work/failing" ]; then pass "no image of a command that fails"; else fail "a command that fails was drawn"; fi
+DEPLOY_TOKEN=test-token-123 image "$(native "$work/leak.md")" leak
+if [ -s "$work/leak/2-dark.svg" ]; then pass "the command with the secret is drawn"; else fail "the command with the secret is not drawn"; cat "$work/leak.txt"; fi
+if grep -rqE 'token-123|ghp_' "$work/leak"; then fail "a secret is in an image"; else pass "no secret in the images"; fi
+
 exit $failed
