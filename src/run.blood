@@ -1,0 +1,136 @@
+/// Runs one command in a terminal of its own and returns what the screen shows.
+namespace redtape.run
+
+/// Rows of the terminal. High enough that the output of a README command never scrolls, so
+/// every line keeps its colours.
+const ROWS: u64 = 1_000
+
+/// How long output may still arrive after the command has ended.
+const DRAIN_MS: i64 = 60
+
+/// A piece of a line in one style.
+pub struct Span {
+    text: str
+    style: vt.Style
+}
+
+/// A line of output. Lines the terminal had to wrap are joined again.
+pub struct Row {
+    spans: Vec<Span>
+}
+
+/// The text of a line without trailing spaces, which a terminal cannot tell from empty cells.
+pub fn Row.text(r: Row) -> str {
+    let s = ""
+    for span in r.spans { s.push(span.text) }
+    std.text.trim_end(s)
+}
+
+/// How a command ended.
+@derive(Copy, Eq, Show)
+pub enum End {
+    Exit(u32)
+    Signal(u32)
+    TimeLimit
+    /// The system did not say.
+    Unknown
+}
+
+pub struct Output {
+    rows: Vec<Row>
+    end: End
+    /// The output was longer than the terminal, so its beginning is missing.
+    cut: bool
+}
+
+/// What to run and where. `env` is the whole environment of the command.
+pub struct Job {
+    program: str
+    args: Vec<str>
+    raw_args: Option<str> = .None
+    folder: str
+    env: Vec<(str, str)>
+    width: u64
+    timeout_ms: u64
+}
+
+/// Runs `job` to its end or to its time limit. All processes it started are ended before this
+/// returns; on Linux and macOS a process that made itself a session of its own can escape.
+pub fn run(job: Job) -> Output needs { pty.PtySys, std.os.Libc, std.sys.ProcSys, std.sys.Clock } fails { std.sys.IoError } {
+    let screen = vt.Terminal.new(ROWS, job.width)
+    let p = pty.Pty.spawn(job.program, job.args.view_of(), pty.SpawnOptions {
+        cwd: job.folder.clone(),
+        env: .Clear(job.env.clone()),
+        size: pty.WinSize.new(ROWS.to_u16(), job.width.to_u16()),
+        raw_win_args: job.raw_args.clone(),
+    })?
+    let pid = pty.ProcessId.raw(pty.Pty.process_id(p)).to_i32()
+    let timer = std.time.Timer.start()
+    let late = false
+    let ended = false
+    let chunk = std.bytes.Bytes.new()
+    while !p.is_eof() {
+        chunk.clear()
+        let wait = if ended { DRAIN_MS } else { 20 }
+        // Nothing within the wait is normal. Any other failure shows up as the end of the output.
+        let n = p.read_within(mut chunk, std.time.millis(wait)) catch { std.sys.IoError { .. } => 0 }
+        if n > 0 { screen.feed(chunk.view_of()) }
+        if timer.elapsed_ms() > job.timeout_ms { late = true; break }
+        if n == 0 {
+            if ended { break }
+            ended = has_ended(mut p, pid)
+        }
+    }
+    // A program can close its output and go on working.
+    while !late && !has_ended(mut p, pid) {
+        if timer.elapsed_ms() > job.timeout_ms { late = true } else { std.time.sleep(std.time.millis(10)) }
+    }
+    end_group(pid)
+    let end: End = match pty.Pty.kill_and_close(move p) {
+        _ if late => .TimeLimit,
+        .Exited(code) => .Exit(code),
+        .Signaled(n) => .Signal(n),
+        .Unknown => .Unknown,
+    }
+    Output { rows: rows_of(screen), end, cut: screen.scrollback_len() > 0 }
+}
+
+/// Whether the command itself has ended. On Linux and macOS it is only looked at, not reaped,
+/// so its process group cannot pass to a stranger before `end_group`.
+priv fn has_ended(mut p: pty.Pty, pid: i32) -> bool needs { pty.PtySys, std.sys.ProcSys } {
+    if std.os.target() is .Windows { return p.try_wait().is_some() }
+    try { std.sys.peek_child_exit(pid)?.is_some() } catch { std.sys.IoError { .. } => true }
+}
+
+/// Ends what the command left running in its process group. Windows does this by itself when
+/// the job object of the terminal is closed.
+priv fn end_group(pid: i32) needs { std.sys.ProcSys } {
+    if !(std.os.target() is .Windows) && pid > 1 { let _ = std.sys.ProcSys.kill(-pid, 9) }
+}
+
+/// The lines on the screen up to the last one that is not empty.
+priv fn rows_of(screen: vt.Terminal) -> Vec<Row> {
+    let shot = screen.snapshot()
+    let out: Vec<Row> = []
+    let filled = 0u64
+    let joined = false
+    for row in shot.rows {
+        let spans: Vec<Span> = []
+        let col = 0u64
+        for r in row.runs {
+            if r.start_col > col { spans.push(Span { text: std.text.repeat(" ", r.start_col - col), style: vt.Style.default() }) }
+            spans.push(Span { text: r.text.clone(), style: r.style })
+            col = r.end_col
+        }
+        if joined {
+            let last = out.len() - 1
+            out[last].spans.append_move(move spans)
+        } else {
+            out.push(Row { spans })
+        }
+        if !out[out.len() - 1].text().is_empty() { filled = out.len() }
+        joined = row.wrapped
+    }
+    out.truncate(filled)
+    out
+}

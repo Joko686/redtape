@@ -6,9 +6,18 @@ namespace redtape
 @cli.Command(name: "redtape", version: "0.1.0", about: "Checks that the commands in a README still print what the README says.")
 pub enum Args {
     /// Run the marked commands and compare their output with the README.
-    Check(FileArgs)
+    Check(CheckArgs)
     /// Show which commands would run and which are not marked. Runs nothing.
     List(FileArgs)
+}
+
+/// What `redtape check` takes.
+@derive(cli.Command)
+pub struct CheckArgs {
+    @cli.Command(positional: true, help: "The README to check", default: "README.md")
+    file: str,
+    @cli.Command(value_name: "DIR", help: "Search programs in DIR before PATH, as for a fresh build")
+    path: Vec<str>,
 }
 
 /// A README to work on.
@@ -19,13 +28,10 @@ pub struct FileArgs {
 }
 
 /// Exit codes: 0 everything matches, 1 something is out of date, 2 redtape could not do its work.
-pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Random, std.sys.Clock } {
     try {
         match cli.parse<Args>(std.os.args())? {
-            .Check(_) => {
-                std.sys.Stdio.eprintln("redtape: check is not built yet")
-                2
-            },
+            .Check(a) => provide { pty.PtySys, std.os.Libc, std.sys.ProcSys } { check(a) },
             .List(a) => list(a.file),
         }
     } catch {
@@ -41,6 +47,21 @@ fn load(file: str) -> Option<redtape.readme.Readme> needs { std.sys.Fs, std.sys.
         redtape.readme.BadMark { line, why } => { std.sys.Stdio.eprintln("$file:$line: $why"); .None },
         std.Malformed { .. } => { std.sys.Stdio.eprintln("redtape: $file is not UTF-8 text"); .None },
         std.sys.IoError { kind, .. } => { std.sys.Stdio.eprintln("redtape: cannot read $file: $kind"); .None },
+    }
+}
+
+/// `redtape check`
+fn check(a: CheckArgs) -> u8
+    needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Random, std.sys.Clock, pty.PtySys, std.os.Libc, std.sys.ProcSys }
+{
+    let .Some(r) = load(a.file) else { return 2 }
+    try {
+        let dirs = [std.path.resolve(d)? for d in a.path]
+        let results = redtape.check.all(r, dirs)?
+        std.sys.Stdio.write_out(redtape.check.report(a.file, results))?
+        if results.any({ x => !(x.verdict is .Current) }) { 1 } else { 0 }
+    } catch {
+        std.sys.IoError { kind, path } => { std.sys.Stdio.eprintln("redtape: $path: $kind"); 2 },
     }
 }
 

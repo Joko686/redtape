@@ -1,0 +1,17 @@
+outdated  tests/outdated.md:3  fixture version
+             4 - fixture 1.0.0
+               + fixture 2.0.0
+outdated  tests/outdated.md:5  fixture lines 3
+                 line 1
+               + line 2
+                 line 3
+failed    tests/outdated.md:8  fixture exit 4
+          ended with exit code 4, the README expects exit code 0
+            bye
+failed    tests/outdated.md:10  fixture hang
+          did not end within 1 s
+            waiting
+failed    tests/outdated.md:12  no-such-program --help
+          cannot be started: there is no such program
+
+5 of 5 commands do not match the README.

@@ -1,0 +1,33 @@
+/// A new, empty folder for the commands of one block.
+namespace redtape.folder
+
+/// A folder that must be given back with `remove`.
+pub linear struct Folder {
+    path: str
+}
+
+/// Creates an empty folder in the system's place for temporary files.
+pub fn create() -> Folder needs { std.sys.Env, std.sys.Fs, std.sys.Random } fails { std.sys.IoError } {
+    let base = std.sys.temp_dir()
+    for _ in 0..8 {
+        let bytes = std.sys.Random.bytes(8) catch { std.os.Errno { .. } => fail std.sys.IoError { kind: .Denied, path: base.clone() } }
+        let path = std.path.join(base, "redtape-${std.enc.hex_str(bytes.view_of())}")
+        if !std.sys.Fs.exists(path)? {
+            std.sys.Fs.make_dir_all(path)?
+            return Folder { path: std.path.resolve(path)? }
+        }
+    }
+    fail std.sys.IoError { kind: .Exists, path: base }
+}
+
+/// Removes the folder with everything in it. A process that was just ended can hold a file for
+/// a moment on Windows, so this tries for up to a second. Returns whether the folder is gone.
+pub fn remove(move f: Folder) -> bool needs { std.sys.Fs, std.sys.Clock } {
+    let Folder { path } = move f
+    for _ in 0..20 {
+        let gone = try { std.sys.Fs.remove_tree(path)?; true } catch { std.sys.IoError { kind, .. } => kind is .NotFound }
+        if gone { return true }
+        std.time.sleep(std.time.millis(50))
+    }
+    false
+}

@@ -1,0 +1,149 @@
+/// `redtape check`: runs the marked commands of a README and says what is out of date.
+namespace redtape.check
+
+/// What came of one command.
+pub enum Verdict {
+    Current
+    /// The output differs.
+    Outdated { changes: Vec<redtape.compare.Change> }
+    /// The command ended in another way than the mark says.
+    WrongEnd { end: redtape.run.End, want: u32 }
+    /// The command could not be started.
+    NotStarted { why: str }
+    /// More lines than the terminal holds.
+    TooLong
+}
+
+pub struct Result {
+    text: str
+    line: u64
+    verdict: Verdict
+    rows: Vec<redtape.run.Row>
+    /// The time limit the mark set, for messages.
+    timeout_ms: u64
+}
+
+/// Runs every marked command of `readme`. Programs are searched in `dirs` before `PATH`.
+pub fn all(readme: redtape.readme.Readme, dirs: Vec<str>) -> Vec<Result>
+    needs { std.sys.Env, std.sys.Fs, std.sys.Random, std.sys.Clock, pty.PtySys, std.os.Libc, std.sys.ProcSys }
+    fails { std.sys.IoError }
+{
+    let env = redtape.env.build(dirs)
+    let out: Vec<Result> = []
+    for b in readme.blocks {
+        let folder = redtape.folder.create()?
+        for c in b.commands {
+            let job = job_of(c, b.options, folder.path.clone(), env.clone())
+            let result = Result { text: c.text.clone(), line: c.line, verdict: .Current, rows: [], timeout_ms: b.options.timeout_ms }
+            let ran = try redtape.run.run(job)
+            match move ran {
+                .Ok(o) => {
+                    result.verdict = judge(c, b.options, o)
+                    result.rows = o.rows
+                },
+                .Err(e) => result.verdict = .NotStarted { why: if e.kind is .NotFound { "there is no such program" } else { "${e.kind}" } },
+            }
+            out.push(move result)
+        }
+        let path = folder.path.clone()
+        if !redtape.folder.remove(move folder) { fail std.sys.IoError { kind: .NotEmpty, path } }
+    }
+    out
+}
+
+/// A shell gets the line as it is; without one the split words are used.
+priv fn job_of(c: redtape.readme.Command, o: redtape.readme.Options, move folder: str, move env: Vec<(str, str)>) -> redtape.run.Job {
+    let job = redtape.run.Job { program: "", args: [], folder, env, width: o.width, timeout_ms: o.timeout_ms }
+    match o.shell {
+        "" => {
+            job.program = c.words[0].clone()
+            job.args = c.words.slice(1, c.words.len())
+        },
+        "cmd" => {
+            job.program = "cmd.exe"
+            job.raw_args = .Some("/d /s /c \"${c.text}\"")
+        },
+        "pwsh" | "powershell" => {
+            job.program = o.shell.clone()
+            job.args = ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", c.text.clone()]
+        },
+        _ => {
+            job.program = o.shell.clone()
+            job.args = ["-c", c.text.clone()]
+        },
+    }
+    job
+}
+
+/// The end counts more than the output: a command that failed has no output worth comparing.
+priv fn judge(c: redtape.readme.Command, o: redtape.readme.Options, got: redtape.run.Output) -> Verdict {
+    if got.end != redtape.run.End.Exit(o.exit) { return .WrongEnd { end: got.end, want: o.exit } }
+    if got.cut { return .TooLong }
+    let changes = redtape.compare.lines(c.expected, [r.text() for r in got.rows], o.ignore.view_of())
+    if redtape.compare.is_same(changes) { .Current } else { .Outdated { changes } }
+}
+
+/// The report for people.
+pub fn report(file: str, results: Vec<Result>) -> str {
+    let s = ""
+    let bad = 0u64
+    for r in results {
+        let at = "$file:${r.line}  ${r.text}\n"
+        if r.verdict is .Current {
+            s.push("ok        $at")
+            continue
+        }
+        bad += 1
+        match r.verdict {
+            .Current => {},
+            .Outdated { changes } => { s.push("outdated  $at"); push_changes(mut s, r, changes) },
+            .WrongEnd { end, want } => { s.push("failed    $at"); s.push("${PAD}${end_text(end, r.timeout_ms)}${if end is .Exit(_) { ", the README expects exit code $want" } else { "" }}\n"); push_tail(mut s, r.rows) },
+            .NotStarted { why } => s.push("failed    $at${PAD}cannot be started: $why\n"),
+            .TooLong => s.push("failed    $at${PAD}the output has more than 1000 lines\n"),
+        }
+    }
+    s.push(match (results.len(), bad) {
+        (0, _) => "No command is marked. Put <!-- redtape --> above a code block to check it.\n",
+        (1, 0) => "\nThe command matches the README.\n",
+        (n, 0) => "\nAll $n commands match the README.\n",
+        (n, b) => "\n$b of $n ${if n == 1 { "command does" } else { "commands do" }} not match the README.\n",
+    })
+    s
+}
+
+/// Lines up details below the command.
+const PAD: str = "          "
+
+priv fn end_text(end: redtape.run.End, timeout_ms: u64) -> str {
+    match end {
+        .Exit(code) => "ended with exit code $code",
+        .Signal(n) => "was ended by signal $n",
+        .TimeLimit => if timeout_ms % 1_000 == 0 { "did not end within ${timeout_ms / 1_000} s" } else { "did not end within $timeout_ms ms" },
+        .Unknown => "ended, but the system gave no exit code",
+    }
+}
+
+/// Changed lines with their line number in the README and one equal line around them.
+priv fn push_changes(mut s: str, r: Result, changes: Vec<redtape.compare.Change>) {
+    for i in 0..changes.len() {
+        match changes[i] {
+            .Missing { line, text } => s.push("${PAD}${pad_left(r.line + 1 + line)} - $text\n"),
+            .Added { text } => s.push("${PAD}     + $text\n"),
+            .Same { text } => {
+                let near = (i > 0 && !(changes[i - 1] is .Same { .. })) || (i + 1 < changes.len() && !(changes[i + 1] is .Same { .. }))
+                if near { s.push("${PAD}       $text\n") }
+            },
+        }
+    }
+}
+
+/// The last lines a failed command printed, which usually name the reason.
+priv fn push_tail(mut s: str, rows: Vec<redtape.run.Row>) {
+    let from = if rows.len() > 8 { rows.len() - 8 } else { 0 }
+    for i in from..rows.len() { s.push("${PAD}  ${rows[i].text()}\n") }
+}
+
+priv fn pad_left(n: u64) -> str {
+    let t = "$n"
+    "${std.text.repeat(" ", if t.len() < 4 { 4 - t.len() } else { 0 })}$t"
+}
