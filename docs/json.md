@@ -39,7 +39,7 @@ An entry of `commands`:
 
 An entry of `changes` has a `kind`, the `text` of the line and `line`. `kind` is `readme` for a line
 that only the README has, `printed` for one that only the command printed, and `same` for a line
-that both have. `line` is set for `readme`, otherwise `null`.
+that both have, or that a `...` of the README stands for. `line` is set for `readme`, otherwise `null`.
 
 ## Progress
 

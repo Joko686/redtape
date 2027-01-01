@@ -25,7 +25,8 @@ Below the cards is a preview of every block as an image, light and dark. It is d
 own text, so bold, italic and underlined text looks plain there, and only the first 200 lines are shown.
 The SVG files are not affected, see [images.md](images.md).
 
-The update is not offered while a command fails: its output would be wrong in the README.
+The update is not offered while a command fails: its output would be wrong in the README. It is also
+not offered when it is unclear which lines a `...` stands for now; the window names its line.
 
 ## Build it
 

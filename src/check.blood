@@ -136,6 +136,7 @@ pub fn report(file: str, results: Vec<Result>, images: Vec<redtape.images.File>,
             .Outdated { changes } => {
                 s.push("${ink("outdated", YELLOW, colours)}  $at")
                 push_changes(mut s, r, changes, colours)
+                if unclear(r) is .Some(line) { s.push("${PAD}it is not clear which lines the '...' in line $line stands for now, change this block by hand\n") }
                 // Someone else's name would stand there on another computer.
                 if r.named { s.push("${PAD}your user name is shown as '${redtape.mask.NAME}'\n") }
             },
@@ -158,8 +159,8 @@ pub fn report(file: str, results: Vec<Result>, images: Vec<redtape.images.File>,
         (n, b) => "\n$b of $n ${if n == 1 { "command" } else { "commands" }} ${if b == 1 { "does" } else { "do" }} not match the README.\n",
     })
     if stale > 0 { s.push("${if stale == 1 { "1 image is" } else { "$stale images are" }} out of date.\n") }
-    // With a failed command an update writes nothing.
-    if bad + stale > 0 && !results.any({ r => reason(r).is_some() }) { s.push("redtape update writes the new output after asking.\n") }
+    // With a failed command or unclear dots an update writes nothing.
+    if bad + stale > 0 && !results.any({ r => reason(r).is_some() || unclear(r).is_some() }) { s.push("redtape update writes the new output after asking.\n") }
     s
 }
 
@@ -171,6 +172,15 @@ pub fn reason(r: Result) -> Option<str> {
         .NotStarted { why } => .Some("cannot be started: $why"),
         .TooLong => .Some("the output has more than 1000 lines"),
     }
+}
+
+/// The line of the README with a `...` that could stand for different lines now, so that an update
+/// would have to guess.
+pub fn unclear(r: Result) -> Option<u64> {
+    if r.verdict is .Outdated { changes } {
+        for c in changes { if c is .Unclear { line } { return .Some(r.line + 1 + line) } }
+    }
+    .None
 }
 
 /// Lines up details below the command.
@@ -199,11 +209,17 @@ priv fn push_changes(mut s: str, r: Result, changes: Vec<redtape.compare.Change>
             .Missing { line, text } => s.push("${PAD}${pad_left(r.line + 1 + line)} ${ink("- ${redtape.visible.text(text)}", RED, colours)}\n"),
             .Added { text } => s.push("${PAD}     ${ink("+ $text", GREEN, colours)}\n"),
             .Same { text } => {
-                let near = (i > 0 && !(changes[i - 1] is .Same { .. })) || (i + 1 < changes.len() && !(changes[i + 1] is .Same { .. }))
-                if near { s.push("${PAD}       $text\n") }
+                if near(changes, i) { s.push("${PAD}       $text\n") }
             },
+            .Rest { .. } => if near(changes, i) { s.push("${PAD}       ...\n") },
+            .Unclear { line } => s.push("${PAD}${pad_left(r.line + 1 + line)} ${ink("? ...", YELLOW, colours)}\n"),
         }
     }
+}
+
+/// Whether a difference is right above or below.
+priv fn near(changes: Vec<redtape.compare.Change>, i: u64) -> bool {
+    (i > 0 && redtape.compare.differs(changes[i - 1])) || (i + 1 < changes.len() && redtape.compare.differs(changes[i + 1]))
 }
 
 /// The last lines a failed command printed, which usually name the reason.

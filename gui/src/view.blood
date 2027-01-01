@@ -158,7 +158,9 @@ priv fn outcome(mut v: ui.View<Msg>, s: State, c: Look) {
     let n = f.results.len()
     let bad = 0u64
     let failed = false
+    let unclear: Option<u64> = .None
     for r in f.results {
+        if unclear.is_none() { unclear = redtape.check.unclear(r) }
         if !(r.verdict is .Current) { bad += 1 }
         failed = failed || redtape.check.reason(r).is_some()
     }
@@ -177,9 +179,10 @@ priv fn outcome(mut v: ui.View<Msg>, s: State, c: Look) {
     }
     v.row("headline", ui.Box { gap: 16.0, align: .Center }) { mut v =>
         text(mut v, "text", headline, 23.0, ui.FACE_SEMIBOLD, c.ink)
-        if bad + stale > 0 && !failed { go(mut v, "update", "Update README", .Update) }
+        if bad + stale > 0 && !failed && unclear.is_none() { go(mut v, "update", "Update README", .Update) }
     }
     if failed { text(mut v, "blocked", "The README can be updated once every command runs.", 14.0, ui.FACE_REGULAR, c.soft) }
+    else if unclear is .Some(line) { text(mut v, "unclear", "It is not clear which lines the ... in line $line stands for now. Change that block by hand.", 14.0, ui.FACE_REGULAR, c.soft) }
     for i in 0u64..n {
         if !(f.results[i].verdict is .Current) { v.col_ix(i, ui.Box { gap: 12.0, style: card_style(mut v, c, 18.0) }) { mut v => card(mut v, f.results[i], f.file, c) } }
     }
@@ -268,13 +271,21 @@ pub fn pairs(changes: Vec<redtape.compare.Change>) -> (Vec<Part>, Vec<Part>) {
             i = end
             continue
         }
+        // What three dots stand for is as little a difference as a long equal stretch.
+        if changes[i] is .Rest { lines, .. } {
+            left.push(Part { before: "...", changed: "", after: "" })
+            right.push(Part { before: if lines.is_empty() { "" } else { "\u{22ef}" }, changed: "", after: "" })
+            i += 1
+            continue
+        }
         let old: Vec<str> = []
         let new: Vec<str> = []
-        while i < changes.len() && !(changes[i] is .Same { .. }) {
+        while i < changes.len() && redtape.compare.differs(changes[i]) {
             match changes[i] {
                 .Missing { text, .. } => old.push(text.clone()),
                 .Added { text } => new.push(text.clone()),
-                .Same { .. } => {},
+                .Unclear { .. } => old.push("..."),
+                .Same { .. } | .Rest { .. } => {},
             }
             i += 1
         }
