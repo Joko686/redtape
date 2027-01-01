@@ -53,9 +53,18 @@ in the README stands for any number of lines.
 
 ## Masking
 
-Values of environment variables that look like credentials, well-known token formats, the
-user name and the home folder are replaced before anything is printed, compared, saved or
-drawn.
+Replaced on both sides before anything is compared, printed, saved or drawn:
+
+| What | Shown as |
+|---|---|
+| Values of variables named like `*TOKEN*`, `*SECRET*`, `*PASSWORD*`, `*API_KEY*`, from 6 characters | `***` |
+| Well-known token formats, such as `ghp_…`, `github_pat_…`, `AKIA…`, JSON web tokens | `***` |
+| Lines of a private key | `***` |
+| The folder the commands run in | `.` |
+| The home folder | `~` |
+| The user name as a whole word, unless it is an ordinary word such as `runner` | `user` |
+
+A secret that a program prints in another form, such as Base64, is not recognised.
 
 ## Exit codes
 
