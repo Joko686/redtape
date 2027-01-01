@@ -147,3 +147,40 @@ test "two images for one block, or one for two blocks, are an error" {
     let twice = try parse("<!-- redtape image=a -->\n```\n$$ x\n```\n<!-- redtape image=a -->\n```\n$$ y\n```\n")
     assert twice is .Err(BadMark { line: 5, .. })
 }
+
+test "a mark that is not alone on its line is an error" {
+    for (text, want) in [
+        ("x\n<!-- redtape\n image=x -->\n```\n$$ a\n```\n", 2u64), ("<!--\n redtape -->\n```\n$$ a\n```\n", 1),
+        ("- <!-- redtape -->\n  ```\n  $$ a\n  ```\n", 1), ("Run: <!-- redtape exit=1 -->\n```\n$$ a\n```\n", 1),
+        ("> <!-- redtape -->\n> ```\n> $$ a\n> ```\n", 1), ("<!-- redtape --> x\n```\n$$ a\n```\n", 1),
+        ("<!-- redtape -->\n- ```\n  $$ a\n  ```\n", 1),
+    ] {
+        assert why_of(text).0 == want
+    }
+    assert parse("Write `<!-- redtape -->` above it.\n<!-- redtaped -->\n")?.blocks.is_empty()
+}
+
+test "an invisible sign in front of the file changes nothing" {
+    let text = "\u{feff}<!-- redtape -->\n```\n$$ a\nx\n```\n"
+    let c = parse(text)?.blocks[0].commands
+    assert text[c[0].from..c[0].to] == "x\n"
+}
+
+test "an indented code block is an example, except inside a list" {
+    let code = "    <!-- redtape -->\n    ```\n    $$ a\n    ```\n"
+    assert parse("Write:\n\n$code")?.blocks.is_empty()
+    assert parse("- x\n\nWrite:\n\n$code")?.blocks.is_empty()
+    assert parse("10. Run:\n\n$code")?.blocks.len() == 1
+    assert parse("- x\n  - y\n\n$code")?.blocks.len() == 1
+    assert parse("- x\n\n\n$code")?.blocks.len() == 1
+}
+
+test "a fence that is indented too far does not end the block" {
+    let r = parse("<!-- redtape -->\n```\n$$ a\n    ```\n$$ b\n   ```\n")?
+    assert r.blocks[0].commands.len() == 2 && r.blocks[0].commands[0].expected == ["    ```"]
+}
+
+test "a fence behind the sign of a list item opens a block" {
+    let r = parse("- ```\n  $$ rm x\n  ```\n\n<!-- redtape -->\n```\n$$ a\n```\n")?
+    assert r.blocks.len() == 1 && r.unmarked.len() == 1 && r.unmarked[0].text == "rm x"
+}
