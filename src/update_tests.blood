@@ -1,0 +1,67 @@
+/// Tests for `redtape.update`.
+namespace redtape.update
+
+/// What a check finds when the commands of `text` print `printed`, one list per command.
+priv fn results_of(readme: redtape.readme.Readme, printed: Vec<Vec<str>>) -> Vec<redtape.check.Result> {
+    let out: Vec<redtape.check.Result> = []
+    for b in readme.blocks {
+        for c in b.commands {
+            let changes = redtape.compare.lines(c.expected, printed[out.len()], b.options.ignore.view_of())
+            let verdict: redtape.check.Verdict = if redtape.compare.is_same(changes) { .Current } else { .Outdated { changes } }
+            out.push(redtape.check.Result { text: c.text.clone(), line: c.line, verdict, rows: [], timeout_ms: 1_000 })
+        }
+    }
+    out
+}
+
+priv fn updated(text: str, printed: Vec<Vec<str>>) -> str fails { Unsafe, redtape.readme.BadMark } {
+    let r = redtape.readme.parse(text)?
+    apply(text, r, results_of(r, printed))?
+}
+
+test "only the outdated lines change" {
+    let old = "# T  \n\n<!-- redtape -->\n```console\n$$ a\nkeep  \nold\n\n$$ b\nsame\n```\nend, no line ending"
+    assert updated(old, [["keep", "new", "more"], ["same"]])? == "# T  \n\n<!-- redtape -->\n```console\n$$ a\nkeep  \nnew\nmore\n\n$$ b\nsame\n```\nend, no line ending"
+    assert updated(old, [["keep", "old"], ["same"]])? == old
+    assert updated(old, [["keep"], []])? == "# T  \n\n<!-- redtape -->\n```console\n$$ a\nkeep  \n\n$$ b\n```\nend, no line ending"
+}
+
+test "Windows line endings and indentation stay" {
+    let old = "- x\r\n\r\n  <!-- redtape -->\r\n  ```\r\n  $$ a\r\n  1\r\n  ```\r\n"
+    assert updated(old, [["2", "", "3"]])? == "- x\r\n\r\n  <!-- redtape -->\r\n  ```\r\n  $$ a\r\n  2\r\n\r\n  3\r\n  ```\r\n"
+}
+
+test "a value that may vary stays when another line changes" {
+    let old = "<!-- redtape ignore=number -->\n```\n$$ a\ntook 5\nold\n```\n"
+    assert updated(old, [["took 9", "new"]])? == "<!-- redtape ignore=number -->\n```\n$$ a\ntook 5\nnew\n```\n"
+}
+
+test "output that looks like a command or a fence is refused" {
+    let old = "<!-- redtape -->\n```\n$$ a\nold\n```\n"
+    for line in ["$$ rm -rf x", "```", "````"] {
+        let r: Option<str> = try updated(old, [[line.clone()]])
+        assert r.is_none()
+    }
+    // A longer fence makes room for the shorter one.
+    assert updated("<!-- redtape -->\n````\n$$ a\n````\n", [["```"]])? == "<!-- redtape -->\n````\n$$ a\n```\n````\n"
+}
+
+test "an image is shown once" {
+    let old = "<!-- redtape image=docs/a -->\n```\n$$ a b\n```"
+    let new = updated(old, [[]])?
+    assert new == "<!-- redtape image=docs/a -->\n```\n$$ a b\n```\n\n<picture>\n  <source media=\"(prefers-color-scheme: dark)\" srcset=\"docs/a-dark.svg\">\n  <img alt=\"Terminal: a b\" src=\"docs/a-light.svg\">\n</picture>\n"
+    assert updated(new, [[]])? == new
+}
+
+test "whatever is printed, the text around it stays and a second update changes nothing" (seed: u64, mut random: std.Tape) {
+    let head = "# T\n\n<!-- redtape -->\n```\n$$ a\nold\n"
+    let tail = "```\nafter\n"
+    let printed: Vec<str> = [std.text.trim_end(l.replace("\r", "").replace("\t", " ")) for l in random.utf8(80).split("\n")]
+    let new: Option<str> = try updated("$head$tail", [[l.clone() for l in printed]])
+    if new is .Some(text) {
+        assert text.starts_with("# T\n\n<!-- redtape -->\n```\n$$ a\n") && text.ends_with(tail)
+        assert updated(text, [[l.clone() for l in printed]])? == text
+    } else {
+        assert printed.any({ l => l.starts_with("$$ ") || l.trim().starts_with("```") })
+    }
+}

@@ -1,0 +1,83 @@
+/// The image files a README asks for with `image=` or `animate=`.
+namespace redtape.images
+
+/// Both files of one block.
+pub struct Drawing {
+    /// The line of the block in the README.
+    line: u64
+    light: str
+    dark: str
+}
+
+/// What is on the disk.
+@derive(Copy, Eq, Show)
+pub enum State { Current, Missing, Outdated }
+
+/// One file, as it should be.
+pub struct File {
+    line: u64
+    /// The path as the README writes it, with `/`.
+    name: str
+    /// The path to open.
+    path: str
+    text: str
+    state: State
+}
+
+/// Draws the blocks from the results of their run. `wanted` gets a block and says whether it
+/// moves, or `.None` to leave it out. A block with a failed command is left out as well.
+pub fn draw(readme: redtape.readme.Readme, results: Vec<redtape.check.Result>, wanted: redtape.readme.Options -> Option<bool>) -> Vec<Drawing> {
+    let out: Vec<Drawing> = []
+    let next = 0u64
+    for b in readme.blocks {
+        let shots: Vec<redtape.svg.Shot> = []
+        let failed = false
+        for i in next..next + b.commands.len() {
+            failed = failed || redtape.check.reason(results[i]).is_some()
+            shots.push(redtape.svg.Shot { command: results[i].text.clone(), rows: [r.clone() for r in results[i].rows] })
+        }
+        next += b.commands.len()
+        if failed { continue }
+        let .Some(animate) = wanted(b.options) else { continue }
+        out.push(Drawing {
+            line: b.line,
+            light: redtape.svg.draw(shots, .Light, b.options.width, animate),
+            dark: redtape.svg.draw(shots, .Dark, b.options.width, animate),
+        })
+    }
+    out
+}
+
+/// The files the marks ask for, compared with what is on the disk. `file` is the README.
+pub fn files(file: str, readme: redtape.readme.Readme, results: Vec<redtape.check.Result>) -> Vec<File> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out: Vec<File> = []
+    let drawings = draw(readme, results) { o => if o.image.is_empty() { .None } else { .Some(o.animate) } }
+    let folder = std.path.parent_in(std.path.host_flavor(), file) ?? ""
+    let next = 0u64
+    for b in readme.blocks {
+        let first = next
+        next += b.commands.len()
+        for d in drawings {
+            if d.line != b.line { continue }
+            // Output that may vary would change the image on every run, so the old one stays
+            // as long as the text is current.
+            let varies = !b.options.ignore.is_empty() || b.commands.any({ c => c.expected.contains("...") })
+            let current = true
+            for i in first..next { current = current && results[i].verdict is .Current }
+            for theme in 0u64..2 {
+                let name = "${b.options.image}-${if theme == 0 { "light" } else { "dark" }}.svg"
+                let path = std.path.join(folder, name)
+                let text = if theme == 0 { d.light.clone() } else { d.dark.clone() }
+                let state: State = if !std.sys.Fs.exists(path)? { .Missing } else if varies && current { .Current } else if same(std.sys.Fs.read(path)?, text) { .Current } else { .Outdated }
+                out.push(File { line: b.line, name, path, text, state })
+            }
+        }
+    }
+    out
+}
+
+/// Git may have given the file Windows line endings.
+priv fn same(bytes: Vec<u8>, text: str) -> bool {
+    let on_disk = std.text.from_utf8(bytes) ?? return false
+    on_disk.replace("\r\n", "\n") == text
+}

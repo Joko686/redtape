@@ -1,6 +1,20 @@
 # Images
 
-`redtape image` runs the marked commands of a README and draws what the terminal showed:
+Name a path in the mark, and `redtape update` keeps an image of the block there, in light and dark,
+and shows it below the block:
+
+````markdown
+<!-- redtape image=docs/demo -->
+```console
+$ mytool --version
+mytool 2.0.0
+```
+````
+
+`animate=docs/demo` lets the commands be typed. `redtape check` fails when an image no longer
+shows what the commands print.
+
+For images without touching the README, `redtape image` draws every marked block:
 
 ```sh
 redtape image README.md --out docs/images
@@ -17,12 +31,13 @@ fails, no file is written.
 
 ## In a README
 
-GitHub picks the file that fits the reader's colours:
+`redtape update` writes this for you. You can move it or change the text, as long as the README still
+names the `-light.svg` file. GitHub picks the file that fits the reader's colours:
 
 ```html
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/12-dark.svg">
-  <img alt="What the command prints" src="docs/images/12-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/demo-dark.svg">
+  <img alt="What the command prints" src="docs/demo-light.svg">
 </picture>
 ```
 

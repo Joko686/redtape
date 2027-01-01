@@ -87,35 +87,8 @@ priv fn judge(expected: Vec<str>, o: redtape.readme.Options, got: redtape.run.Ou
     if redtape.compare.is_same(changes) { .Current } else { .Outdated { changes } }
 }
 
-/// The images of one block.
-pub struct Drawing {
-    /// The line of the block in the README.
-    line: u64
-    light: str
-    dark: str
-}
-
-/// Draws every block from the results of its run.
-pub fn drawings(readme: redtape.readme.Readme, results: Vec<Result>, animate: bool) -> Vec<Drawing> {
-    let out: Vec<Drawing> = []
-    let next = 0u64
-    for b in readme.blocks {
-        let shots: Vec<redtape.svg.Shot> = []
-        for r in results.slice(next, next + b.commands.len()) {
-            shots.push(redtape.svg.Shot { command: r.text.clone(), rows: r.rows.clone() })
-        }
-        next += b.commands.len()
-        out.push(Drawing {
-            line: b.line,
-            light: redtape.svg.draw(shots, .Light, b.options.width, animate),
-            dark: redtape.svg.draw(shots, .Dark, b.options.width, animate),
-        })
-    }
-    out
-}
-
 /// The report for people.
-pub fn report(file: str, results: Vec<Result>) -> str {
+pub fn report(file: str, results: Vec<Result>, images: Vec<redtape.images.File>) -> str {
     let s = ""
     let bad = 0u64
     for r in results {
@@ -134,12 +107,21 @@ pub fn report(file: str, results: Vec<Result>) -> str {
             },
         }
     }
+    let stale = 0u64
+    for i in images {
+        if i.state is .Current { continue }
+        stale += 1
+        s.push("outdated  $file:${i.line}  ${i.name}\n${PAD}${if i.state is .Missing { "the image does not exist" } else { "the image shows something else than the command prints" }}\n")
+    }
     s.push(match (results.len(), bad) {
         (0, _) => "No command is marked. Put <!-- redtape --> above a code block to check it.\n",
         (1, 0) => "\nThe command matches the README.\n",
         (n, 0) => "\nAll $n commands match the README.\n",
         (n, b) => "\n$b of $n ${if n == 1 { "command does" } else { "commands do" }} not match the README.\n",
     })
+    if stale > 0 { s.push("${if stale == 1 { "1 image is" } else { "$stale images are" }} out of date.\n") }
+    // With a failed command an update writes nothing.
+    if bad + stale > 0 && !results.any({ r => reason(r).is_some() }) { s.push("redtape update writes the new output after asking.\n") }
     s
 }
 

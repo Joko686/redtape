@@ -30,6 +30,13 @@ pub struct Unmarked {
 }
 
 @derive(std.Json)
+pub struct Image {
+    line: u64
+    file: str
+    status: str
+}
+
+@derive(std.Json)
 pub struct Report {
     tool: str
     version: str
@@ -41,10 +48,11 @@ pub struct Report {
     failed: u64
     commands: Vec<Command>
     unmarked: Vec<Unmarked>
+    images: Vec<Image>
 }
 
 /// The report of `redtape check` as one JSON document.
-pub fn report(file: str, readme: redtape.readme.Readme, results: Vec<redtape.check.Result>) -> str {
+pub fn report(file: str, readme: redtape.readme.Readme, results: Vec<redtape.check.Result>, images: Vec<redtape.images.File>) -> str {
     let commands = [command(r) for r in results]
     let out = Report {
         tool: "redtape",
@@ -57,6 +65,7 @@ pub fn report(file: str, readme: redtape.readme.Readme, results: Vec<redtape.che
         failed: commands.filter({ c => c.status == "failed" }).len(),
         commands: commands.clone(),
         unmarked: [Unmarked { line: u.line, command: u.text.clone() } for u in readme.unmarked],
+        images: [Image { line: i.line, file: i.name.clone(), status: match i.state { .Current => "current", .Missing => "missing", .Outdated => "outdated" } } for i in images],
     }
     let text = std.json.encode(out)
     "${std.json.format_pretty(text) ?? text}\n"
@@ -118,7 +127,7 @@ test "the report counts and keeps README lines" {
         redtape.check.Result { text: "a", line: 3, verdict: .Outdated { changes: redtape.compare.lines(["old"], ["new"], []) }, rows: [row], timeout_ms: 1_000 },
         redtape.check.Result { text: "b", line: 5, verdict: .NotStarted { why: "gone" }, rows: [], timeout_ms: 1_000 },
     ]
-    let r: Report = std.json.decode(report("R.md", readme, results))?
+    let r: Report = std.json.decode(report("R.md", readme, results, []))?
     assert r.total == 2 && r.current == 0 && r.outdated == 1 && r.failed == 1
     assert r.commands[0].changes[0].line == .Some(4) && r.commands[0].changes[0].kind == "readme"
     assert r.commands[0].changes[1].kind == "printed" && r.commands[0].output == ["new"]

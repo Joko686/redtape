@@ -7,7 +7,7 @@ redtape check README.md --json --progress json
 ```
 
 Each option also works alone. The exit codes stay the same: `0` everything matches, `1` something
-is out of date or failed, `2` redtape could not do its work. With exit code `2` stdout is empty
+is out of date or failed (images count too), `2` redtape could not do its work. With exit code `2` stdout is empty
 and stderr says why in plain text.
 
 ## Report
@@ -23,6 +23,7 @@ One JSON document. Secrets and private names in commands and output are replaced
 | `total`, `current`, `outdated`, `failed` | Number of marked commands, in total and by status |
 | `commands` | The marked commands in the order of the README |
 | `unmarked` | `line` and `command` of every command that looks like one but has no mark and was not run |
+| `images` | `line` of the block, `file` and `status` (`current`, `missing` or `outdated`) of every image the marks ask for |
 
 An entry of `commands`:
 
