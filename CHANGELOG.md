@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `redtape update` keeps the `...` lines of a block that is out of date. Before, it replaced them with the
+  full output, dates and paths included. When it is not clear what a `...` stands for now, nothing is
+  written and its line is named.
+- JSON: in an outdated command, the lines that a `...` stands for are `same` instead of `printed`.
+
 ## [0.1.1]
 
 - The GitHub Action can unpack the release on Windows. In 0.1.0 it stops with `unzip: command not found`.

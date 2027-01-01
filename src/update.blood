@@ -56,6 +56,7 @@ pub fn apply(text: str, readme: redtape.readme.Readme, results: Vec<redtape.chec
                 want.push([l.clone() for l in c.expected])
                 continue
             }
+            if redtape.check.unclear(r) is .Some(line) { fail Unsafe { line, why: "it is not clear which lines this '...' stands for now, change the block by hand" } }
             out.push(text[done..c.from])
             want.push(push_output(mut out, text[c.from..c.to], c, changes, b.indent, eol))
             done = c.to
@@ -104,8 +105,8 @@ priv fn push_output(mut out: str, old: view str, c: redtape.readme.Command, chan
     let i = 0u64
     for change in changes {
         match change {
-            .Same { .. } => { out.push(raw[i]); now.push(c.expected[i].clone()); i += 1 },
-            .Missing { .. } => i += 1,
+            .Same { .. } | .Rest { .. } => { out.push(raw[i]); now.push(c.expected[i].clone()); i += 1 },
+            .Missing { .. } | .Unclear { .. } => i += 1,
             .Added { text } => {
                 if !text.is_empty() { out.push("$indent$text") }
                 out.push(eol)

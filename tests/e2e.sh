@@ -223,6 +223,20 @@ check "an image that is out of date" 1 "$readme"
 has "the image is named" "docs/demo-dark.svg"
 update --yes
 check "the image is drawn again" 0 "$readme"
+# Three dots keep their place, or nothing is written.
+dots() { printf '<!-- redtape -->\n```console\n$ fixture lines 6\n'; printf '%s\n' "$@"; printf '```\n'; }
+dots ... "line 2" old "line 4" ... "line 6" > "$work/repo/README.md"
+dots ... "line 2" "line 3" "line 4" ... "line 6" > "$work/after.md"
+update --yes
+if [ $code = 0 ] && cmp "$work/repo/README.md" "$work/after.md"; then pass "three dots stay"; else fail "three dots: exit code $code"; echo "$got"; fi
+check "the README with three dots matches" 0 "$readme"
+dots "line 1" ... old > "$work/repo/README.md"
+cp "$work/repo/README.md" "$work/before.md"
+update --yes
+if [ $code = 1 ] && cmp "$work/repo/README.md" "$work/before.md"; then pass "unclear dots: nothing is written"; else fail "unclear dots: exit code $code"; echo "$got"; fi
+has "unclear dots: the line is named" "README.md:5: it is not clear which lines this '...' stands for now"
+if grep -qF "redtape update writes" <<< "$got"; then fail "the report promises an update"; else pass "the report does not promise an update"; fi
+
 cp tests/outdated.md "$work/repo/README.md"
 update --yes
 if [ $code = 1 ] && cmp tests/outdated.md "$work/repo/README.md"; then pass "a README with a failing command is left alone"; else fail "a failing command: exit code $code"; echo "$got"; fi

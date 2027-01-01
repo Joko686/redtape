@@ -10,6 +10,11 @@ pub enum Change {
     Missing { line: u64, text: str }
     /// The command printed it, but the README does not show it.
     Added { text: str }
+    /// The README has `...` at `line`, which stands for these printed lines.
+    Rest { line: u64, lines: Vec<str> }
+    /// The README has `...` at `line`, but so much changed around it that it could stand for
+    /// different lines.
+    Unclear { line: u64 }
 }
 
 /// A README line that stands for any number of lines.
@@ -17,7 +22,14 @@ const ANY: str = "..."
 
 /// A pair of lines the two sides have in common: the index on each side.
 @derive(Copy)
-priv struct Pair { shown: u64, printed: u64 }
+priv struct Pair {
+    shown: u64
+    printed: u64
+    /// Whether every best way to match the two sides has this pair.
+    sure: bool
+    /// What is left to pay from here on, see `align`.
+    rest: u32
+}
 
 /// The comparison of `shown`, the README, with `printed`. Empty lines at the end do not count.
 pub fn lines(shown: Vec<str>, printed: Vec<str>, ignore: [redtape.readme.Vary]) -> Vec<Change> {
@@ -25,21 +37,47 @@ pub fn lines(shown: Vec<str>, printed: Vec<str>, ignore: [redtape.readme.Vary]) 
     let b = [redtape.vary.hide(std.text.trim_end(l), ignore) for l in printed]
     while !a.is_empty() && a[a.len() - 1].is_empty() { let _ = a.pop() ?? "" }
     while !b.is_empty() && b[b.len() - 1].is_empty() { let _ = b.pop() ?? "" }
-    if a.contains(ANY) && matches(a, b) { return [Change.Same { text: l.clone() } for l in printed] }
+    let (pairs, rest) = align(a, b)
+    if rest == 0 { return [Change.Same { text: l.clone() } for l in printed] }
 
     let out: Vec<Change> = []
     let i = 0u64
     let j = 0u64
-    let pairs = common(a, b)
-    pairs.push(Pair { shown: a.len(), printed: b.len() })
-    for p in pairs {
-        while i < p.shown { out.push(Change.Missing { line: i, text: shown[i].clone() }); i += 1 }
-        while j < p.printed { out.push(Change.Added { text: printed[j].clone() }); j += 1 }
-        if i < a.len() && j < b.len() { out.push(Change.Same { text: printed[j].clone() }) }
-        i += 1
-        j += 1
+    let at = 0u64
+    pairs.push(Pair { shown: a.len(), printed: b.len(), sure: true, rest: 0 })
+    while at < pairs.len() {
+        // Up to the next pair that is sure, a `...` keeps its meaning if nothing changed there or
+        // if the command printed nothing. Otherwise a new line could belong to it or not.
+        let end = at
+        while !pairs[end].sure { end += 1 }
+        let clear = rest == pairs[end].rest || pairs[end].printed == j
+        for k in at..=end {
+            let p = pairs[k]
+            push_gap(mut out, shown, i, p.shown, [l.clone() for l in printed.slice(j, p.printed)], clear)
+            if p.shown < a.len() { out.push(Change.Same { text: printed[p.printed].clone() }) }
+            i = p.shown + 1
+            j = p.printed + 1
+        }
+        rest = pairs[end].rest
+        at = end + 1
     }
     out
+}
+
+/// What lies between two pairs: the README lines `from..to` and what the command printed there.
+priv fn push_gap(mut out: Vec<Change>, shown: Vec<str>, from: u64, to: u64, printed: Vec<str>, clear: bool) {
+    let new = [l.clone() for l in printed]
+    for i in from..to {
+        if std.text.trim_end(shown[i]) != ANY {
+            out.push(Change.Missing { line: i, text: shown[i].clone() })
+        } else if clear {
+            out.push(Change.Rest { line: i, lines: [l.clone() for l in new] })
+            new = []
+        } else {
+            out.push(Change.Unclear { line: i })
+        }
+    }
+    for l in new { out.push(Change.Added { text: l.clone() }) }
 }
 
 /// `line` the way a terminal shows its tabs: each reaches the next multiple of eight columns.
@@ -54,64 +92,84 @@ priv fn tabs(line: str) -> str {
 }
 
 /// Whether nothing differs.
-pub fn is_same(changes: Vec<Change>) -> bool {
-    !changes.any { c => !(c is .Same { .. }) }
-}
+pub fn is_same(changes: Vec<Change>) -> bool { !changes.any { c => differs(c) } }
 
-/// Whether `b` fits `a`, where a line `...` in `a` stands for any lines.
-priv fn matches(a: Vec<str>, b: Vec<str>) -> bool {
-    let i = 0u64
-    let j = 0u64
-    // The last `...` seen and the line of `b` it was tried from, to widen it when a later line fails.
-    let star: Option<(u64, u64)> = .None
-    while j < b.len() {
-        if i < a.len() && a[i] == ANY {
-            star = .Some((i, j))
-            i += 1
-        } else if i < a.len() && a[i] == b[j] {
-            i += 1
-            j += 1
-        } else if star is .Some(s) {
-            let from = s.1 + 1
-            let at = s.0
-            star = .Some((at, from))
-            i = at + 1
-            j = from
-        } else {
-            return false
-        }
-    }
-    while i < a.len() && a[i] == ANY { i += 1 }
-    i == a.len()
-}
+/// Whether `c` is a difference.
+pub fn differs(c: Change) -> bool { !(c is .Same { .. } || c is .Rest { .. }) }
 
-/// The longest common lines of both sides in order.
-priv fn common(a: Vec<str>, b: Vec<str>) -> Vec<Pair> {
+/// The best way to match both sides in order: as many README lines as possible, and then as few
+/// new lines as possible. Gives the pairs and what the way costs: a README line that is not
+/// printed costs more than all new lines together, a line that `...` stands for costs nothing.
+priv fn align(a: Vec<str>, b: Vec<str>) -> (Vec<Pair>, u32) {
     let w = b.len() + 1
-    // best[i * w + j] is the length of the longest common part of a[i..] and b[j..].
-    let best: Vec<u32> = Vec.filled((a.len() + 1) * w, 0)
+    let gone = w.to_u32()
+    // What it costs to leave out a[i], and to print a line before it that the README does not have.
+    let skip: Vec<u32> = [if l == ANY { 0 } else { gone } for l in a]
+    let add: Vec<u32> = [if l == ANY { 0 } else { 1 } for l in a]
+    add.push(1)
+    // rest[i * w + j] is the cost of a[i..] and b[j..].
+    let rest: Vec<u32> = Vec.filled((a.len() + 1) * w, 0)
+    for left in 0..b.len() { rest[a.len() * w + left] = (b.len() - left).to_u32() }
     for down in 0..a.len() {
         let i = a.len() - 1 - down
+        rest[i * w + b.len()] = rest[(i + 1) * w + b.len()] + skip[i]
         for left in 0..b.len() {
             let j = b.len() - 1 - left
-            best[i * w + j] = if a[i] == b[j] { best[(i + 1) * w + j + 1] + 1 } else { std.num.max(best[(i + 1) * w + j], best[i * w + j + 1]) }
+            let least = std.num.min(rest[(i + 1) * w + j] + skip[i], rest[i * w + j + 1] + add[i])
+            if skip[i] > 0 && a[i] == b[j] { least = std.num.min(least, rest[(i + 1) * w + j + 1]) }
+            rest[i * w + j] = least
         }
     }
+    let total = rest[0]
     let out: Vec<Pair> = []
     let i = 0u64
     let j = 0u64
     while i < a.len() && j < b.len() {
-        if a[i] == b[j] {
-            out.push(Pair { shown: i, printed: j })
+        if skip[i] > 0 && a[i] == b[j] && rest[i * w + j] == rest[(i + 1) * w + j + 1] {
+            out.push(Pair { shown: i, printed: j, sure: true, rest: rest[i * w + j] })
             i += 1
             j += 1
-        } else if best[(i + 1) * w + j] >= best[i * w + j + 1] {
+        } else if rest[i * w + j] == rest[(i + 1) * w + j] + skip[i] {
             i += 1
         } else {
             j += 1
         }
     }
-    out
+    if total > 0 && a.contains(ANY) { doubt(mut out, a, b, skip, add, rest) }
+    (out, total)
+}
+
+/// Finds the pairs that another way of the same cost does without. Such a way has a pair that
+/// crosses them, or one with the same line: otherwise it could have both and would cost less.
+priv fn doubt(mut pairs: Vec<Pair>, a: Vec<str>, b: Vec<str>, skip: Vec<u32>, add: Vec<u32>, rest: Vec<u32>) {
+    let w = b.len() + 1
+    // The first and the last line of b that each line of a is paired with in any best way.
+    let first: Vec<u64> = Vec.filled(a.len(), b.len())
+    let last: Vec<Option<u64>> = Vec.filled(a.len(), .None)
+    // The cost of a[..i] and b[..j], for one i.
+    let row: Vec<u32> = [j.to_u32() * add[0] for j in 0..w]
+    for i in 0..a.len() {
+        for j in 0..b.len() {
+            if skip[i] > 0 && a[i] == b[j] && row[j] + rest[(i + 1) * w + j + 1] == rest[0] {
+                if last[i].is_none() { first[i] = j }
+                last[i] = .Some(j)
+            }
+        }
+        let next: Vec<u32> = [row[0] + skip[i]]
+        for j in 1..w {
+            let least = std.num.min(row[j] + skip[i], next[j - 1] + add[i + 1])
+            if skip[i] > 0 && a[i] == b[j - 1] { least = std.num.min(least, row[j - 1]) }
+            next.push(least)
+        }
+        row = move next
+    }
+    for k in 0..pairs.len() {
+        let p = pairs[k]
+        for i in 0..a.len() {
+            let .Some(to) = last[i] else { continue }
+            if (i <= p.shown && to > p.printed) || (i >= p.shown && first[i] < p.printed) || (i != p.shown && (first[i] == p.printed || to == p.printed)) { pairs[k].sure = false }
+        }
+    }
 }
 
 test "equal output, with spaces and empty lines at the end" {
@@ -140,6 +198,76 @@ test "three dots stand for any lines" {
     assert !is_same(lines(["a", "..."], ["b", "a"], []))
 }
 
+test "three dots keep their place when other lines change" {
+    // At the start, in the middle and at the end.
+    assert lines(["...", "a", "old"], ["x", "a", "new"], []) == [Change.Rest { line: 0, lines: ["x"] }, Change.Same { text: "a" }, Change.Missing { line: 2, text: "old" }, Change.Added { text: "new" }]
+    assert lines(["old", "a", "...", "b"], ["new", "a", "x", "y", "b"], []) == [Change.Missing { line: 0, text: "old" }, Change.Added { text: "new" }, Change.Same { text: "a" }, Change.Rest { line: 2, lines: ["x", "y"] }, Change.Same { text: "b" }]
+    assert lines(["old", "a", "..."], ["new", "a", "x"], []) == [Change.Missing { line: 0, text: "old" }, Change.Added { text: "new" }, Change.Same { text: "a" }, Change.Rest { line: 2, lines: ["x"] }]
+    // Nothing is left for the dots, so the line beside them is just gone.
+    assert lines(["a", "...", "old"], ["a"], []) == [Change.Same { text: "a" }, Change.Rest { line: 1, lines: [] }, Change.Missing { line: 2, text: "old" }]
+}
+
+test "lines that occur twice do not matter where nothing changed" {
+    let c = lines(["...", "", "a", "...", "", "b", "old"], ["", "title", "", "a", "x", "", "b", "new"], [])
+    assert c == [Change.Rest { line: 0, lines: ["", "title"] }, Change.Same { text: "" }, Change.Same { text: "a" }, Change.Rest { line: 3, lines: ["x"] }, Change.Same { text: "" }, Change.Same { text: "b" }, Change.Missing { line: 6, text: "old" }, Change.Added { text: "new" }]
+    let twice = lines(["old", "", "...", "end"], ["new", "", "path", "", "2027-01-01", "end"], [])
+    assert twice.contains(Change.Rest { line: 2, lines: ["path", "", "2027-01-01"] })
+    assert !lines(["v1", "a", "...", "b", "...", "c"], ["v2", "a", "b", "b", "b", "c"], []).any { c => c is .Unclear { .. } }
+}
+
+test "three dots that could stand for different lines" {
+    for (a, b) in [
+        // Is the date the new line, or is it still what the dots stand for?
+        ("a|...|old", "a|2027-01-01|new"),
+        ("old|...|a", "new|2027-01-01|a"),
+        ("a|old|...", "a|new|2027-01-01"),
+        ("old|...", "new"),
+        // Is `c` gone and `b` left, or the other way round?
+        ("a|...|b|c|...", "a|c|b"),
+    ] {
+        let c = lines([l.clone() for l in a.split("|")], [l.clone() for l in b.split("|")], [])
+        assert c.any({ x => x is .Unclear { .. } }) && !c.any({ x => x is .Rest { .. } })
+    }
+}
+
+/// The README lines after an update, or `None` if it is not clear what three dots stand for.
+priv fn rewritten(shown: Vec<str>, changes: Vec<Change>) -> Option<Vec<str>> {
+    let out: Vec<str> = []
+    for c in changes {
+        match c {
+            .Same { text } | .Added { text } => out.push(text.clone()),
+            .Rest { line, .. } => out.push(shown[line].clone()),
+            .Missing { .. } => {},
+            .Unclear { .. } => return .None,
+        }
+    }
+    .Some(out)
+}
+
+test "with three dots anywhere, new lines match or nothing is said" (seed: u64, mut random: std.Tape) {
+    let words = ["a", "b", "", "...", "..."]
+    let a = [words[random.pick(5)].clone() for _ in 0..random.pick(7)]
+    let b = [words[random.pick(3)].clone() for _ in 0..random.pick(8)]
+    let c = lines(a, b, [])
+    let same = is_same(c)
+    let printed: Vec<str> = []
+    for x in c {
+        match x {
+            .Same { text } | .Added { text } => printed.push(text.clone()),
+            .Rest { lines: l, .. } => for t in l { printed.push(t.clone()) },
+            _ => {},
+        }
+    }
+    while !b.is_empty() && b[b.len() - 1].is_empty() { let _ = b.pop() ?? "" }
+    while !printed.is_empty() && printed[printed.len() - 1].is_empty() { let _ = printed.pop() ?? "" }
+    assert printed == b
+    if same { return }
+    if rewritten(a, c) is .Some(new) {
+        assert is_same(lines(new, b, []))
+        assert new.filter({ l => l == ANY }).len() == a.filter({ l => l == ANY }).len()
+    }
+}
+
 test "a comparison keeps every line of both sides in order" (seed: u64, mut random: std.Tape) {
     let words = ["a", "b", "c"]
     let a = [words[random.pick(3)].clone() for _ in 0..random.pick(7)]
@@ -151,6 +279,7 @@ test "a comparison keeps every line of both sides in order" (seed: u64, mut rand
             .Same { text } => { left.push(text.clone()); right.push(text.clone()) },
             .Missing { line, text } => { assert line == left.len(); left.push(text.clone()) },
             .Added { text } => right.push(text.clone()),
+            .Rest { .. } | .Unclear { .. } => assert false,
         }
     }
     assert left == a && right == b

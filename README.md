@@ -78,7 +78,8 @@ Options go into the comment:
 | `image=docs/demo` | Keep an SVG of the terminal, light and dark |
 | `animate=docs/demo` | The same, with the commands being typed |
 
-A line `...` in the output stands for any number of lines.
+A line `...` in the output stands for any number of lines. An update keeps it, or stops and names the
+line if it is no longer clear what it stands for.
 
 More: [how it works](docs/design.md), [images](docs/images.md), [the window](docs/window.md),
 [JSON](docs/json.md).

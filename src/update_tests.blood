@@ -36,6 +36,33 @@ test "a value that may vary stays when another line changes" {
     assert updated(old, [["took 9", "new"]])? == "<!-- redtape ignore=number -->\n```\n$$ a\ntook 5\nnew\n```\n"
 }
 
+test "three dots stay at the start, in the middle and at the end" {
+    let head = "<!-- redtape -->\n```\n$$ a\n"
+    for (old, printed, new) in [
+        ("...\nkeep\nold\n", "/home/me|keep|new", "...\nkeep\nnew\n"),
+        ("old\nkeep\n...  \nend\n", "new|keep|2027-01-01|9 GB free|end", "new\nkeep\n...  \nend\n"),
+        ("old\nkeep\n...\n", "new|keep|2027-01-01", "new\nkeep\n...\n"),
+        ("...\na\n...\nb\nold\nc\n...\n", "1|a|2|b|new|c|3", "...\na\n...\nb\nnew\nc\n...\n"),
+    ] {
+        let p: Vec<str> = [l.clone() for l in printed.split("|")]
+        let text = updated("$head$old```\n", [[l.clone() for l in p]])?
+        assert text == "$head$new```\n"
+        assert updated(text, [[l.clone() for l in p]])? == text
+    }
+}
+
+test "three dots that could stand for different lines stop the update and are named" {
+    let old = "# T\n\n<!-- redtape ignore=number -->\n```\n$$ a\nkeep\n...\nold\n```\n"
+    let r = redtape.readme.parse(old)?
+    let .Err(u) = try apply(old, r, results_of(r, [["keep", "2027-01-01", "new"]])) else { assert false; return }
+    assert u.line == 7 && u.why.contains("'...'")
+}
+
+test "values that may vary stay beside three dots" {
+    let old = "<!-- redtape ignore=number,date -->\n```\n$$ a\nold\non 2026-12-31\n...\ntook 5\n```\n"
+    assert updated(old, [["new", "on 2027-01-01", "x", "took 9"]])? == old.replace("old", "new")
+}
+
 test "output that looks like a command or a fence is refused" {
     let old = "<!-- redtape -->\n```\n$$ a\nold\n```\n"
     for line in ["$$ rm -rf x", "```", "````"] {

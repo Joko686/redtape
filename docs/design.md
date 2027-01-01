@@ -70,7 +70,10 @@ asking; without an answer nothing is written.
 - If a command fails, nothing is written at all.
 - The new README is read again before it is written. Output that looks like a command or closes
   the code block is refused, because the next check would run or miss it.
-- A `...` in output that no longer matches is replaced by the full output.
+- A `...` stays where the lines around it say what it stands for. If a line right beside it changed,
+  a new line could belong to either, so nothing is written and the line of the `...` is named. Change
+  such a block by hand.
+- A line that only differs in what `ignore=` names keeps its old value.
 - The README is replaced in one step, so a crash leaves the old or the new file. If it was changed
   while the commands ran, it is left alone.
 - An image the README does not show yet is added as `<picture>` below its block.

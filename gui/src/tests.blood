@@ -97,6 +97,21 @@ test "an update that cannot be written says why and keeps the result" {
     assert t.contains("README.md was changed in the meantime") && t.contains("does not match")
 }
 
+test "three dots are no difference, and unclear ones block the update" {
+    let (left, right) = pairs(redtape.compare.lines(["...", "a", "old"], ["x", "y", "a", "new"], []))
+    assert left[0].before == "..." && right[0].before == "\u{22ef}"
+    assert left.len() == 3 && right.len() == 3 && left[2].changed == "old" && right[2].changed == "new"
+
+    let (s, board) = (ready()?, new_board())
+    defer { let _ = std.sync.Mutex.into_inner(move board) }
+    let f = found(["a", "b"])?
+    f.results[1].verdict = .Outdated { changes: redtape.compare.lines(["...", "old"], ["x", "new"], []) }
+    s.phase = .Running
+    let _ = answer(mut s, board, .Checked { found: f })
+    let t = shown(s, 1_000.0)
+    assert t.contains("It is not clear which lines the ... in line 6 stands for now.") && !t.contains("Update README")
+}
+
 test "a command that fails blocks the update" {
     let (s, board) = (ready()?, new_board())
     defer { let _ = std.sync.Mutex.into_inner(move board) }
