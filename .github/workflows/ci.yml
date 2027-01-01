@@ -20,6 +20,8 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    env:
+      EXE: ${{ matrix.os == 'windows-latest' && '.exe' || '' }}
     steps:
       - uses: actions/checkout@v7
       # v0.0.30. The action has no Windows support.
@@ -34,6 +36,6 @@ jobs:
       - run: blood lint
       - run: blood test
       - run: mkdir build
-      - run: blood build -o build/redtape.exe
-      - run: blood build redtape.fixture.main -o build/fixture.exe
+      - run: blood build -o build/redtape${{ env.EXE }}
+      - run: blood build redtape.fixture.main -o build/fixture${{ env.EXE }}
       - run: bash tests/e2e.sh

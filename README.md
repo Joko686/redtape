@@ -45,12 +45,12 @@ blood test
 blood build -o redtape
 ```
 
-The end-to-end tests run the built program on real READMEs:
+The end-to-end tests run the built program on real READMEs (on Windows, add `.exe` to both names):
 
 ```sh
 mkdir -p build
-blood build -o build/redtape.exe
-blood build redtape.fixture.main -o build/fixture.exe
+blood build -o build/redtape
+blood build redtape.fixture.main -o build/fixture
 bash tests/e2e.sh
 ```
 
