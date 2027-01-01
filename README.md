@@ -33,6 +33,8 @@ outdated  README.md:5  mytool --version
 1 of 1 command does not match the README.
 ```
 
+`--json` writes the report for other programs, see [docs/json.md](docs/json.md).
+
 redtape is written in [Blood](https://github.com/anomalyco/blood), a young language without a
 stable version. The compiler version is pinned to 0.0.30.
 
