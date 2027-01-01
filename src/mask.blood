@@ -1,0 +1,206 @@
+/// Replaces credentials, the user name and private folders before anything is compared,
+/// printed, saved or drawn. Both sides of a comparison are masked the same way.
+namespace redtape.mask
+
+/// A text to look for and what is shown instead.
+priv struct Rule {
+    find: str
+    show: str
+    /// Only where no letter or digit is right before or after.
+    whole: bool
+    any_case: bool
+}
+
+/// What to hide on this computer.
+pub struct Mask {
+    rules: Vec<Rule>
+}
+
+/// Shown in place of a credential.
+const HIDDEN: str = "***"
+
+/// A variable whose name contains one of these holds a credential.
+const SECRET_NAMES: Vec<str> = [
+    "TOKEN", "SECRET", "PASSWORD", "PASSWD", "PASSPHRASE", "CREDENTIAL", "API_KEY", "APIKEY", "ACCESS_KEY", "PRIVATE_KEY",
+]
+
+/// Beginnings of well-known token formats. At least 16 characters must follow.
+const TOKEN_STARTS: Vec<str> = [
+    "github_pat_", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "glpat-", "sk-", "sk_live_", "sk_test_", "rk_live_",
+    "xoxb-", "xoxp-", "xoxa-", "xapp-", "npm_", "pypi-", "AKIA", "ASIA", "AIza", "ya29.", "eyJ", "hf_", "dop_v1_",
+]
+
+/// User names that are ordinary words; hiding them would change harmless output.
+const COMMON_NAMES: Vec<str> = ["root", "user", "admin", "administrator", "runner", "test", "guest", "node", "ubuntu"]
+
+/// Reads what to hide from the environment. `folder` is where the commands run, shown as `.`.
+pub fn from_env(folder: str) -> Mask needs { std.sys.Env } {
+    let secrets: Vec<str> = []
+    for v in std.sys.Env.vars() {
+        let name = std.text.ascii_upper_str(v.0)
+        // A shorter value is too likely to be an ordinary word or number.
+        if v.1.len() >= 6 && SECRET_NAMES.any({ n => name.contains(n) }) { secrets.push(v.1.clone()) }
+    }
+    // A longer one first, in case it contains a shorter one.
+    secrets.sort_by { a, b => b.len().cmp(a.len()) }
+    let rules = [Rule { find: s.clone(), show: HIDDEN, whole: false, any_case: false } for s in secrets]
+    push_path(mut rules, folder, ".")
+    for name in ["USERPROFILE", "HOME"] {
+        if std.sys.Env.var(name) is .Some(home) { push_path(mut rules, home, "~") }
+    }
+    for name in ["USERNAME", "USER", "LOGNAME"] {
+        if std.sys.Env.var(name) is .Some(user) {
+            if user.len() >= 3 && !COMMON_NAMES.contains(std.text.ascii_lower_str(user)) {
+                rules.push(Rule { find: user.clone(), show: "user", whole: true, any_case: true })
+            }
+        }
+    }
+    Mask { rules }
+}
+
+/// Adds `path` in every spelling a program may print: as it is, with slashes and, for a
+/// Windows drive, the way Git Bash writes it.
+priv fn push_path(mut rules: Vec<Rule>, path: str, show: str) {
+    let p = std.text.trim_bytes(path, { b => b == ' ' })
+    while p.len() > 1 && (p.ends_with("/") || p.ends_with("\\")) { p = p[0..p.len() - 1].clone() }
+    // Hiding `/` or `C:` would hit every path.
+    if p.len() < 4 { return }
+    let drive = p.len() > 2 && p.byte(1) == ':'
+    let forms: Vec<str> = [p.clone()]
+    if drive {
+        let slashes = p.replace("\\", "/")
+        forms.push("/${slashes[0..1]}${slashes[2..slashes.len()]}")
+        forms.push(slashes)
+    }
+    for f in forms { rules.push(Rule { find: f.clone(), show: show.clone(), whole: true, any_case: drive }) }
+}
+
+/// The length of what must be hidden at `at` and what to show for it, or `.None`.
+priv fn hit(m: Mask, s: str, at: u64) -> Option<(u64, str)> {
+    for r in m.rules {
+        let end = at + r.find.len()
+        if end > s.len() || !same(s, at, r.find, r.any_case) { continue }
+        if r.whole && ((at > 0 && is_word(s.byte(at - 1)) && is_word(r.find.byte(0))) || (end < s.len() && is_word(s.byte(end)))) { continue }
+        return .Some((r.find.len(), r.show.clone()))
+    }
+    if at > 0 && is_word(s.byte(at - 1)) { return .None }
+    for t in TOKEN_STARTS {
+        if !std.text.matches_at(s, at, t) { continue }
+        let end = at + t.len()
+        while end < s.len() && (is_word(s.byte(end)) || s.byte(end) == '-' || s.byte(end) == '.') { end += 1 }
+        if end - at - t.len() >= 16 { return .Some((end - at, HIDDEN)) }
+    }
+    .None
+}
+
+priv fn same(s: str, at: u64, find: str, any_case: bool) -> bool {
+    for k in 0..find.len() {
+        let a = s.byte(at + k)
+        let b = find.byte(k)
+        if a != b && !(any_case && lower(a) == lower(b)) { return false }
+    }
+    true
+}
+
+priv fn lower(b: u8) -> u8 { if b >= 'A' && b <= 'Z' { b + 32 } else { b } }
+priv fn is_word(b: u8) -> bool { (b >= '0' && b <= '9') || (lower(b) >= 'a' && lower(b) <= 'z') || b == '_' || b >= 128 }
+
+/// `s` with everything private replaced.
+pub fn Mask.text(m: Mask, s: str) -> str {
+    let row = redtape.run.Row { spans: [redtape.run.Span { text: s.clone(), style: vt.Style.default() }] }
+    let out = ""
+    for span in m.row(row).spans { out.push(span.text) }
+    out
+}
+
+/// `row` with everything private replaced, also where a program changes the colour in the
+/// middle of it. A replacement has the style of the first character it stands for.
+pub fn Mask.row(m: Mask, row: redtape.run.Row) -> redtape.run.Row {
+    let whole = ""
+    for span in row.spans { whole.push(span.text) }
+    let out = redtape.run.Row { spans: [] }
+    let start = 0u64
+    // Everything before `free` is already replaced.
+    let free = 0u64
+    for span in row.spans {
+        let kept = std.bytes.Bytes.new()
+        for k in start..start + span.text.len() {
+            if k < free { continue }
+            if hit(m, whole, k) is .Some(h) {
+                kept.push_str(h.1)
+                free = k + h.0
+            } else {
+                kept.push_byte(whole.byte(k))
+            }
+        }
+        start += span.text.len()
+        if !kept.is_empty() { out.spans.push(redtape.run.Span { text: kept.to_str() ?? HIDDEN, style: span.style }) }
+    }
+    out
+}
+
+/// All `rows` masked. The lines of a private key are hidden as a whole.
+pub fn Mask.rows(m: Mask, rows: Vec<redtape.run.Row>) -> Vec<redtape.run.Row> {
+    let out: Vec<redtape.run.Row> = []
+    let inside = false
+    for r in rows {
+        let t = r.text()
+        if t.contains("-----BEGIN ") && t.contains("PRIVATE KEY") { inside = true }
+        out.push(if inside { redtape.run.Row { spans: [redtape.run.Span { text: HIDDEN, style: vt.Style.default() }] } } else { m.row(r) })
+        if t.contains("-----END ") { inside = false }
+    }
+    out
+}
+
+/// A mask for the tests below.
+priv fn sample() -> Mask {
+    provide { std.sys.Env.Test } {
+        std.sys.Env.Test.set("DEPLOY_TOKEN", "test-token-123")
+        std.sys.Env.Test.set("DB_PASSWORD", "test-token-123-longer")
+        std.sys.Env.Test.set("PIN_TOKEN", "12")
+        std.sys.Env.Test.set("HOME", "/home/marta")
+        std.sys.Env.Test.set("USERPROFILE", "C:\\Users\\Marta")
+        std.sys.Env.Test.set("USER", "marta")
+        from_env("/tmp/redtape-1")
+    }
+}
+
+test "values of secret variables are hidden, the longest first" {
+    assert sample().text("token=test-token-123;") == "token=***;"
+    assert sample().text("xtest-token-123-longery") == "x***y"
+    assert sample().text("12 files") == "12 files"
+}
+
+test "known token formats are hidden without knowing the value" {
+    assert sample().text("use ghp_0123456789abcdefABCD now") == "use *** now"
+    assert sample().text("\"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc-def\"") == "\"***\""
+    assert sample().text("sk-short and task-0123456789abcdefghij") == "sk-short and task-0123456789abcdefghij"
+}
+
+test "folders in every spelling" {
+    for p in ["/home/marta", "C:\\Users\\Marta", "c:\\users\\marta", "C:/Users/Marta", "/c/Users/marta"] {
+        assert sample().text("in $p/x") == "in ~/x"
+    }
+    assert sample().text("/tmp/redtape-1/a /tmp/redtape-12") == "./a /tmp/redtape-12"
+}
+
+test "the user name is hidden as a whole word only" {
+    assert sample().text("Marta owns martas file, by marta.") == "user owns martas file, by user."
+}
+
+test "a secret split by colours is hidden" {
+    let green = vt.Style { attrs: vt.ATTR_BOLD }
+    let r = redtape.run.Row { spans: [
+        redtape.run.Span { text: "a test-to", style: vt.Style.default() },
+        redtape.run.Span { text: "ken-", style: green },
+        redtape.run.Span { text: "123 ü", style: vt.Style.default() },
+    ] }
+    let m = sample().row(r)
+    assert m.spans.len() == 2
+    assert m.spans[0].text == "a ***" && m.spans[1].text == " ü"
+}
+
+test "a private key is hidden line by line" {
+    let rows = [redtape.run.Row { spans: [redtape.run.Span { text: t.clone(), style: vt.Style.default() }] } for t in ["x", "-----BEGIN RSA PRIVATE KEY-----", "MIIE", "-----END RSA PRIVATE KEY-----", "y"]]
+    assert [r.text() for r in sample().rows(rows)] == ["x", "***", "***", "***", "y"]
+}

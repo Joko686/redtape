@@ -77,6 +77,30 @@ $ fixture env REDTAPE
 END
 DEPLOY_TOKEN=test-token-123 check "the environment is not handed over" 0 "$(native "$work/secret.md")"
 
+# A command can still get at a secret, here through its own text. It must not show up anywhere.
+cat > "$work/leak.md" << 'END'
+<!-- redtape -->
+```console
+$ fixture args test-token-123 ghp_0123456789abcdefABCD
+[old]
+$ fixture colour-split test-token-123
+```
+END
+DEPLOY_TOKEN=test-token-123 check "a command that prints a secret" 1 "$(native "$work/leak.md")"
+has "the secret is replaced" "+ [***]"
+for secret in test-token-123 ghp_0123456789abcdefABCD token-123; do
+  if grep -qF "$secret" <<< "$got"; then fail "'$secret' is in the report"; else pass "'$secret' is not in the report"; fi
+done
+
+cat > "$work/pwd.md" << 'END'
+<!-- redtape -->
+```console
+$ fixture pwd
+.
+```
+END
+check "the folder is shown as a dot" 0 "$(native "$work/pwd.md")"
+
 printf '<!-- redtape tiemout=3s -->\n```\n$ fixture touch "%s/typo"\n```\n' "$out" > "$work/typo.md"
 check "a typo in the mark" 2 "$(native "$work/typo.md")"
 has "the typo is named" "unknown option 'tiemout'"
