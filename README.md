@@ -5,10 +5,12 @@ Runs the commands in your README and checks that the output still matches.
 [![CI](https://github.com/Joko686/redtape/actions/workflows/ci.yml/badge.svg)](https://github.com/Joko686/redtape/actions/workflows/ci.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-2f81f7)](LICENSE)
 
+<p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/demo-dark.svg">
   <img alt="redtape check finds an old version number in a README and shows the line" src="docs/demo-light.svg">
 </picture>
+</p>
 
 In many READMEs the example output is older than the program. redtape runs the commands you mark,
 compares what they print with what the README says, and points at the line that is out of date. Then
@@ -51,6 +53,13 @@ redtape update                      # write the new output and images after aski
 redtape list                        # which commands would run?
 redtape-gui                         # both outputs side by side in a window
 ```
+
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/window-dark.png">
+  <img alt="The window marks the version number that changed and offers to update the README" src="docs/window-light.png" width="700">
+</picture>
+</p>
 
 Options go into the comment:
 

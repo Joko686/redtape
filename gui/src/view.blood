@@ -184,7 +184,9 @@ priv fn outcome(mut v: ui.View<Msg>, s: State, c: Look) {
         if !(f.results[i].verdict is .Current) { v.col_ix(i, ui.Box { gap: 12.0, style: card_style(mut v, c, 18.0) }) { mut v => card(mut v, f.results[i], f.file, c) } }
     }
     if s.pictures.is_empty() { return }
-    text(mut v, "images", "Images for the README, drawn from this run", 14.0, ui.FACE_REGULAR, c.soft)
+    // Without a mark for an image the README gets none, but it is good to know how it would look.
+    let title = if f.images.is_empty() { "This run as an image" } else { "Images for the README, drawn from this run" }
+    text(mut v, "images", title, 14.0, ui.FACE_REGULAR, c.soft)
     let room = std.num.min(v.width(), 1_000.0) - 80.0
     for p in s.pictures {
         // Side by side as long as the text stays readable, otherwise one below the other.

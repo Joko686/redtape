@@ -145,7 +145,7 @@ test "every state can be drawn in any width and in both colours" {
             s.phase = .Done
             s.found = .Some(found(["a", "\u{e9}"])?)
             s.pictures = [Picture { line: 1, light: side.clone(), dark: side }]
-            assert shown(s, w).contains("Images for the README")
+            assert shown(s, w).contains("This run as an image")
         }
     }
 }
