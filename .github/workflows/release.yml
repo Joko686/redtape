@@ -71,8 +71,8 @@ jobs:
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/blood.tar.gz" https://github.com/anomalyco/blood/releases/download/v0.0.30/blood-0.0.30-linux-arm64.tar.gz
           echo "db755c912a1de54152ba1cb7bebcc0cf7266356416df4f29e650df3bae96a387  $RUNNER_TEMP/blood.tar.gz" | sha256sum -c
           mkdir "$RUNNER_TEMP/blood"
-          tar -xzf "$RUNNER_TEMP/blood.tar.gz" -C "$RUNNER_TEMP/blood" --strip-components=1
-          echo "$RUNNER_TEMP/blood/bin" >> "$GITHUB_PATH"
+          tar -xzf "$RUNNER_TEMP/blood.tar.gz" -C "$RUNNER_TEMP/blood"
+          dirname "$(find "$RUNNER_TEMP/blood" -path "*/bin/blood")" >> "$GITHUB_PATH"
       - run: |
           mkdir -p build "dist/$NAME"
           blood build redtape.main -o "build/redtape$EXE"
