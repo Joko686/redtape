@@ -2,6 +2,11 @@
 
 `redtape-gui` does the same check as the command line and shows both outputs side by side.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="window-dark.png">
+  <img alt="The window marks the version number that changed and offers to update the README" src="window-light.png" width="700">
+</picture>
+
 ```sh
 redtape-gui README.md
 redtape-gui README.md --path build --dark

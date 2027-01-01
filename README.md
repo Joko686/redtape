@@ -52,6 +52,11 @@ redtape list                        # which commands would run?
 redtape-gui                         # both outputs side by side in a window
 ```
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/window-dark.png">
+  <img alt="The window marks the version number that changed and offers to update the README" src="docs/window-light.png" width="700">
+</picture>
+
 Options go into the comment:
 
 ```markdown
