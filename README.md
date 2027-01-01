@@ -9,8 +9,8 @@ In many READMEs the example output is older than the program. redtape runs the c
 you mark, compares what they print with what the README says, and points at the line that
 is out of date.
 
-**In development.** There is no release yet. `redtape check` and `redtape list` work, images and
-updating the README do not exist yet. [docs/design.md](docs/design.md) describes what is being
+**In development.** There is no release yet. `redtape check`, `redtape list` and
+`redtape image` work, updating the README does not exist yet. [docs/design.md](docs/design.md) describes what is being
 built.
 
 Put a comment above a code block to have it checked:
@@ -33,6 +33,7 @@ outdated  README.md:5  mytool --version
 1 of 1 command does not match the README.
 ```
 
+`redtape image` draws the same run as SVG, in light and dark, see [docs/images.md](docs/images.md).
 `--json` writes the report for other programs, see [docs/json.md](docs/json.md).
 
 redtape is written in [Blood](https://github.com/anomalyco/blood), a young language without a

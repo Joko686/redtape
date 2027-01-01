@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="792" height="296" viewBox="0 0 792 296" role="img" xml:space="preserve">
+<title>Terminal: fixture styles</title>
+<style>
+text{font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono','Liberation Mono',monospace;white-space:pre}
+path{shape-rendering:crispEdges}
+.c0{fill:#e6edf3}
+.c1{fill:#8d96a0}
+.c2{fill:#848d97}
+.c3{fill:#ff7b72}
+.c4{fill:#3fb950}
+.c5{fill:#d29922}
+.c6{fill:#58a6ff}
+.c7{fill:#bc8cff}
+.c8{fill:#39c5cf}
+.c9{fill:#b1bac4}
+.c10{fill:#9198a1}
+.c11{fill:#ffa198}
+.c12{fill:#56d364}
+.c13{fill:#e3b341}
+.c14{fill:#79c0ff}
+.c15{fill:#d2a8ff}
+.c16{fill:#56d4dd}
+.c17{fill:#ffffff}
+.c18{fill:#e6edf3}
+.c19{fill:#2b2c2d}
+.c20{fill:#2b2c2d}
+.c21{fill:#2b2c2d}
+.c22{fill:#2b2c2d}
+.c23{fill:#2b2c2d}
+.c24{fill:#393b3c}
+.c25{fill:#393b3c}
+.c26{fill:#e6edf3}
+.c27{fill:#474a4b}
+.c28{fill:#474a4b}
+.c29{fill:#474a4b}
+.c30{fill:#474a4b}
+.c31{fill:#474a4b}
+.c32{fill:#474a4b}
+.c33{fill:#64676a}
+.c34{fill:#e6edf3;font-weight:600}
+.c35{fill:#949aa0}
+.c36{fill:#e6edf3;font-style:italic}
+.c37{fill:#e6edf3;text-decoration:underline}
+.c38{fill:#e6edf3;text-decoration:line-through}
+.c39{fill:#0d1117}
+.c40{fill:#ff8700}
+.c41{fill:#ffff00}
+</style>
+<rect x="0.5" y="0.5" width="791" height="295" rx="7.5" fill="#0d1117"/>
+<text class="c1" x="18" y="33">$</text><text class="c0" x="34.8" y="33" textLength="117.6">fixture styles</text>
+<text class="c2" x="18" y="57" textLength="50.4">colour</text><text class="c3" x="76.8" y="57" textLength="50.4">colour</text><text class="c4" x="135.6" y="57" textLength="50.4">colour</text><text class="c5" x="194.4" y="57" textLength="50.4">colour</text><text class="c6" x="253.2" y="57" textLength="50.4">colour</text><text class="c7" x="312" y="57" textLength="50.4">colour</text><text class="c8" x="370.8" y="57" textLength="50.4">colour</text><text class="c9" x="429.6" y="57" textLength="50.4">colour</text><text class="c10" x="488.4" y="57" textLength="50.4">colour</text><text class="c11" x="547.2" y="57" textLength="50.4">colour</text><text class="c12" x="606" y="57" textLength="50.4">colour</text><text class="c13" x="664.8" y="57" textLength="50.4">colour</text><text class="c14" x="723.6" y="57" textLength="50.4">colour</text>
+<text class="c15" x="26.4" y="81" textLength="50.4">colour</text><text class="c16" x="85.2" y="81" textLength="50.4">colour</text><text class="c17" x="144" y="81" textLength="50.4">colour</text>
+<path fill="#30363d" d="M18 88h50.4v24h-50.4z"/><path fill="#ff7b72" d="M76.8 88h50.4v24h-50.4z"/><path fill="#3fb950" d="M135.6 88h50.4v24h-50.4z"/><path fill="#d29922" d="M194.4 88h50.4v24h-50.4z"/><path fill="#58a6ff" d="M253.2 88h50.4v24h-50.4z"/><path fill="#bc8cff" d="M312 88h50.4v24h-50.4z"/><path fill="#39c5cf" d="M370.8 88h50.4v24h-50.4z"/><path fill="#b1bac4" d="M429.6 88h50.4v24h-50.4z"/><path fill="#484f58" d="M488.4 88h50.4v24h-50.4z"/><path fill="#ffa198" d="M547.2 88h50.4v24h-50.4z"/><path fill="#56d364" d="M606 88h50.4v24h-50.4z"/><path fill="#e3b341" d="M664.8 88h50.4v24h-50.4z"/><path fill="#79c0ff" d="M723.6 88h50.4v24h-50.4z"/><text class="c18" x="26.4" y="105" textLength="33.6">back</text><text class="c19" x="85.2" y="105" textLength="33.6">back</text><text class="c20" x="144" y="105" textLength="33.6">back</text><text class="c21" x="202.8" y="105" textLength="33.6">back</text><text class="c22" x="261.6" y="105" textLength="33.6">back</text><text class="c23" x="320.4" y="105" textLength="33.6">back</text><text class="c24" x="379.2" y="105" textLength="33.6">back</text><text class="c25" x="438" y="105" textLength="33.6">back</text><text class="c26" x="496.8" y="105" textLength="33.6">back</text><text class="c27" x="555.6" y="105" textLength="33.6">back</text><text class="c28" x="614.4" y="105" textLength="33.6">back</text><text class="c29" x="673.2" y="105" textLength="33.6">back</text><text class="c30" x="732" y="105" textLength="33.6">back</text>
+<path fill="#d2a8ff" d="M26.4 112h50.4v24h-50.4z"/><path fill="#56d4dd" d="M85.2 112h50.4v24h-50.4z"/><path fill="#ffffff" d="M144 112h50.4v24h-50.4z"/><text class="c31" x="34.8" y="129" textLength="33.6">back</text><text class="c32" x="93.6" y="129" textLength="33.6">back</text><text class="c33" x="152.4" y="129" textLength="33.6">back</text>
+<path fill="#e6edf3" d="M295.2 136h75.6v24h-75.6z"/><text class="c34" x="18" y="153" textLength="33.6">bold</text><text class="c35" x="60" y="153" textLength="25.2">dim</text><text class="c36" x="93.6" y="153" textLength="50.4">italic</text><text class="c37" x="152.4" y="153" textLength="75.6">underline</text><text class="c38" x="236.4" y="153" textLength="50.4">strike</text><text class="c39" x="303.6" y="153" textLength="58.8">reverse</text><text class="c40" x="379.2" y="153" textLength="50.4">orange</text><text class="c41" x="438" y="153" textLength="50.4">bright</text>
+<text class="c0" x="18" y="177" textLength="184.8">&lt;tag a=&quot;1&quot;&gt; &amp; 'quotes'</text>
+<text class="c0" x="18" y="201" textLength="33.6">wide</text><text class="c0" x="60" y="201">日</text><text class="c0" x="76.8" y="201">本</text><text class="c0" x="93.6" y="201">語</text><text class="c0" x="118.8" y="201" textLength="67.2">| äöüß |</text><text class="c0" x="194.4" y="201">✓</text><text class="c0" x="211.2" y="201">✗</text><text class="c0" x="228" y="201">●</text><text class="c0" x="244.8" y="201">→</text><text class="c0" x="261.6" y="201">|</text>
+<path class="c0" d="M21.7 232V224A4.5 4.5 0 0 1 26.2 219.5H26.4V220.5H26.2A3.5 3.5 0 0 0 22.7 224V232z"/><path class="c0" d="M26.4 219.5H51.6V220.5H26.4zM51.6 219.5H76.8V220.5H51.6z"/><path class="c0" d="M81.5 232V224A4.5 4.5 0 0 0 77 219.5H76.8V220.5H77A3.5 3.5 0 0 1 80.5 224V232z"/><path class="c0" d="M96.8 219H102V221H96.8zM96.8 219H98.8V232H96.8z"/><path class="c0" d="M102 219H114.6V221H102zM114.6 219H127.2V221H114.6z"/><path class="c0" d="M127.2 219H132.4V221H127.2zM130.4 219H135.6V221H130.4zM130.4 219H132.4V232H130.4z"/><path class="c0" d="M135.6 219H144V221H135.6zM144 219H152.4V221H144z"/><path class="c0" d="M152.4 219H157.6V221H152.4zM155.6 219H157.6V232H155.6z"/><path class="c0" d="M171.4 218H177.6V219H171.4zM174.4 221H177.6V222H174.4zM171.4 218H172.4V232H171.4zM174.4 221H175.4V232H174.4z"/><path class="c0" d="M177.6 218H186V219H177.6zM177.6 221H186V222H177.6zM186 218H194.4V219H186zM186 221H194.4V222H186z"/><path class="c0" d="M194.4 218H198.6V219H194.4zM194.4 221H197.6V222H194.4zM198.6 218H202.8V219H198.6zM199.6 221H202.8V222H199.6zM196.6 221H197.6V232H196.6zM199.6 221H200.6V232H199.6z"/><path class="c0" d="M202.8 218H211.2V219H202.8zM202.8 221H211.2V222H202.8zM211.2 218H219.6V219H211.2zM211.2 221H219.6V222H211.2z"/><path class="c0" d="M219.6 218H225.8V219H219.6zM219.6 221H222.8V222H219.6zM221.8 221H222.8V232H221.8zM224.8 218H225.8V232H224.8z"/><path class="c0" d="M236.4 229H244.8V232H236.4z"/><path class="c0" d="M244.8 226H253.2V232H244.8z"/><path class="c0" d="M253.2 223H261.6V232H253.2z"/><path class="c0" d="M261.6 220H270V232H261.6z"/><path class="c0" d="M270 217H278.4V232H270z"/><path class="c0" d="M278.4 214H286.8V232H278.4z"/><path class="c0" d="M286.8 211H295.2V232H286.8z"/><path class="c0" d="M295.2 208H303.6V232H295.2z"/>
+<path class="c0" d="M21.7 232H22.7V244H21.7zM21.7 244H22.7V256H21.7z"/><text class="c0" x="34.8" y="249" textLength="25.2">box</text><path class="c0" d="M80.5 232H81.5V244H80.5zM80.5 244H81.5V256H80.5z"/><path class="c0" d="M96.8 243H102V245H96.8zM96.8 232H98.8V245H96.8zM97.3 243H98.3V256H97.3z"/><path class="c0" d="M102 243H114.6V245H102zM114.6 243H127.2V245H114.6z"/><path class="c0" d="M127.2 243H132.4V245H127.2zM130.4 243H135.6V245H130.4zM130.4 232H132.4V245H130.4zM130.9 243H131.9V256H130.9z"/><path class="c0" d="M135.6 243H144V245H135.6zM144 243H152.4V245H144z"/><path class="c0" d="M152.4 243H157.6V245H152.4zM155.6 232H157.6V245H155.6zM156.1 243H157.1V256H156.1z"/><path class="c0" d="M174.4 242H177.6V243H174.4zM174.4 245H177.6V246H174.4zM171.4 232H172.4V244H171.4zM174.4 232H175.4V243H174.4zM171.4 244H172.4V256H171.4zM174.4 245H175.4V256H174.4z"/><path class="c0" d="M177.6 242H186V243H177.6zM177.6 245H186V246H177.6zM186 242H194.4V243H186zM186 245H194.4V246H186z"/><path class="c0" d="M194.4 242H197.6V243H194.4zM194.4 245H197.6V246H194.4zM199.6 242H202.8V243H199.6zM199.6 245H202.8V246H199.6zM196.6 232H197.6V243H196.6zM199.6 232H200.6V243H199.6zM196.6 245H197.6V256H196.6zM199.6 245H200.6V256H199.6z"/><path class="c0" d="M202.8 242H211.2V243H202.8zM202.8 245H211.2V246H202.8zM211.2 242H219.6V243H211.2zM211.2 245H219.6V246H211.2z"/><path class="c0" d="M219.6 242H222.8V243H219.6zM219.6 245H222.8V246H219.6zM221.8 232H222.8V243H221.8zM224.8 232H225.8V244H224.8zM221.8 245H222.8V256H221.8zM224.8 244H225.8V256H224.8z"/><path class="c0" opacity=".25" d="M236.4 232H244.8V256H236.4zM244.8 232H253.2V256H244.8z"/><path class="c0" opacity=".50" d="M253.2 232H261.6V256H253.2zM261.6 232H270V256H261.6z"/><path class="c0" opacity=".75" d="M270 232H278.4V256H270zM278.4 232H286.8V256H278.4z"/><path class="c0" d="M286.8 232H303.6V256H286.8z"/>
+<path class="c0" d="M21.7 256V264A4.5 4.5 0 0 0 26.2 268.5H26.4V267.5H26.2A3.5 3.5 0 0 1 22.7 264V256z"/><path class="c0" d="M26.4 267.5H51.6V268.5H26.4zM51.6 267.5H76.8V268.5H51.6z"/><path class="c0" d="M81.5 256V264A4.5 4.5 0 0 1 77 268.5H76.8V267.5H77A3.5 3.5 0 0 0 80.5 264V256z"/><path class="c0" d="M97.3 267.5H102V268.5H97.3zM97.3 256H98.3V268.5H97.3z"/><path class="c0" d="M102 267.5H114.6V268.5H102zM114.6 267.5H127.2V268.5H114.6z"/><path class="c0" d="M127.2 267.5H131.9V268.5H127.2zM130.9 267.5H135.6V268.5H130.9zM130.9 256H131.9V268.5H130.9z"/><path class="c0" d="M135.6 267.5H144V268.5H135.6zM144 267.5H152.4V268.5H144z"/><path class="c0" d="M152.4 267.5H157.1V268.5H152.4zM156.1 256H157.1V268.5H156.1z"/><path class="c0" d="M174.4 266H177.6V267H174.4zM171.4 269H177.6V270H171.4zM171.4 256H172.4V270H171.4zM174.4 256H175.4V267H174.4z"/><path class="c0" d="M177.6 266H186V267H177.6zM177.6 269H186V270H177.6zM186 266H194.4V267H186zM186 269H194.4V270H186z"/><path class="c0" d="M194.4 266H197.6V267H194.4zM194.4 269H198.6V270H194.4zM199.6 266H202.8V267H199.6zM198.6 269H202.8V270H198.6zM196.6 256H197.6V267H196.6zM199.6 256H200.6V267H199.6z"/><path class="c0" d="M202.8 266H211.2V267H202.8zM202.8 269H211.2V270H202.8zM211.2 266H219.6V267H211.2zM211.2 269H219.6V270H211.2z"/><path class="c0" d="M219.6 266H222.8V267H219.6zM219.6 269H225.8V270H219.6zM221.8 256H222.8V267H221.8zM224.8 256H225.8V270H224.8z"/><path class="c0" d="M236.4 256H261.6V280H236.4z"/><path class="c0" d="M261.6 256H265.8V280H261.6z"/><path class="c0" d="M274.2 256H278.4V280H274.2z"/><path class="c0" d="M278.4 256H280.5V280H278.4z"/><path class="c0" d="M286.8 256H291V268H286.8zM291 268H295.2V280H291z"/><path class="c0" d="M299.4 256H303.6V268H299.4zM295.2 268H299.4V280H295.2z"/>
+<rect x="0.5" y="0.5" width="791" height="295" rx="7.5" fill="none" stroke="#30363d"/>
+</svg>

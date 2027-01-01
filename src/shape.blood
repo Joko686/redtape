@@ -1,0 +1,159 @@
+/// Box-drawing and block characters as shapes. Fonts leave gaps between lines, and some have
+/// no such characters at all.
+namespace redtape.shape
+
+/// A cell in tenths of a pixel.
+pub const CELL_W: i64 = 84
+pub const CELL_H: i64 = 240
+
+/// The arms of U+2500 to U+257F: left, up, right, down. 0 none, 1 light, 2 heavy, 3 double.
+/// `0000` are characters that stay text: dashes and diagonals.
+const ARMS: [str; 8] = [
+    "1010202001010202000000000000000000000000000000000011002100120022",
+    "1001200110022002011001200210022011002100120022000111012102110112",
+    "0212022101220222110121011201110212022201210222021011201110212021",
+    "1012201210222022111021101120212012102210122022201111211111212121",
+    "1211111212122211122121121122222121222212122222220000000000000000",
+    "3030030300310013003330011003300301300310033031001300330001310313",
+    "0333310113033303303110133033313013103330313113133333001110011100",
+    "0110000000000000100001000010000120000200002000021020010220100201",
+]
+
+/// Whether `cp` is drawn as a shape.
+pub fn is_shape(cp: u32) -> bool {
+    if cp >= 0x2580 && cp <= 0x259f { return true }
+    cp >= 0x2500 && cp <= 0x257f && !(arms(cp) == [0, 0, 0, 0])
+}
+
+/// Whether a row of `cp` can be drawn as one long shape.
+pub fn joins(cp: u32) -> bool {
+    cp == 0x2500 || cp == 0x2501 || cp == 0x2550 || (cp >= 0x2580 && cp <= 0x2588) || cp == 0x2594
+}
+
+priv fn arms(cp: u32) -> [u8; 4] {
+    let row = ARMS[((cp - 0x2500) / 16).to_u64()]
+    let at = (cp % 16).to_u64() * 4
+    [row.byte(at) - '0', row.byte(at + 1) - '0', row.byte(at + 2) - '0', row.byte(at + 3) - '0']
+}
+
+/// Adds `cp` to an SVG path whose area is filled. The cell starts at `x`, `y` and is `w` wide,
+/// all in tenths of a pixel.
+pub fn push(mut d: str, cp: u32, x: i64, y: i64, w: i64) {
+    if cp >= 0x256d && cp <= 0x2570 { push_corner(mut d, cp, x, y); return }
+    if cp >= 0x2580 { push_block(mut d, cp, x, y, w); return }
+    let a = arms(cp)
+    let (left, up, right, down) = (a[0], a[1], a[2], a[3])
+    let cx = x + w / 2
+    let cy = y + CELL_H / 2
+    for (kind, back, side_a, side_b, sign) in [(left, right, up, down, -1i64), (right, left, up, down, 1i64)] {
+        for (from, off, half) in strokes(kind, back, side_a, side_b) {
+            let start = cx + sign * from
+            let end = if sign < 0 { x } else { x + w }
+            push_rect(mut d, std.num.min(start, end), cy + off - half, std.num.max(start, end), cy + off + half)
+        }
+    }
+    for (kind, back, side_a, side_b, sign) in [(up, down, left, right, -1i64), (down, up, left, right, 1i64)] {
+        for (from, off, half) in strokes(kind, back, side_a, side_b) {
+            let start = cy + sign * from
+            let end = if sign < 0 { y } else { y + CELL_H }
+            push_rect(mut d, cx + off - half, std.num.min(start, end), cx + off + half, std.num.max(start, end))
+        }
+    }
+}
+
+/// Half the distance between the lines of a double stroke.
+const GAP: i64 = 15
+
+/// The lines of one arm: where each starts, measured from the centre along the arm, how far it
+/// lies beside the centre, and half its thickness. `back` is the opposite arm, `side_a` the one
+/// at negative offsets, `side_b` the one at positive offsets.
+priv fn strokes(kind: u8, back: u8, side_a: u8, side_b: u8) -> Vec<(i64, i64, i64)> {
+    let out: Vec<(i64, i64, i64)> = []
+    match kind {
+        0 => {},
+        3 => {
+            for (off, near, far) in [(-GAP, side_a, side_b), (GAP, side_b, side_a)] {
+                let from = if near == 3 { GAP - 5 } else if back == 0 && far == 3 { -GAP - 5 } else if back == 0 { -5 } else { 0 }
+                out.push((from, off, 5))
+            }
+        },
+        _ => {
+            let widest = std.num.max(half(side_a), half(side_b))
+            let from = if side_a == 3 && side_b == 3 && back == 0 { GAP - 5 } else if back == 0 && (side_a == 3 || side_b == 3) { -GAP - 5 } else { -widest }
+            out.push((from, 0, half(kind)))
+        },
+    }
+    out
+}
+
+priv fn half(kind: u8) -> i64 { if kind == 2 { 10 } else if kind == 0 { 0 } else { 5 } }
+
+priv fn push_rect(mut d: str, x0: i64, y0: i64, x1: i64, y1: i64) {
+    d.push("M${tenths(x0)} ${tenths(y0)}H${tenths(x1)}V${tenths(y1)}H${tenths(x0)}z")
+}
+
+/// A rounded corner: a quarter ring with straight ends.
+priv fn push_corner(mut d: str, cp: u32, x: i64, y: i64) {
+    let dx: i64 = if cp == 0x256d || cp == 0x2570 { 1 } else { -1 }
+    let dy: i64 = if cp == 0x256d || cp == 0x256e { 1 } else { -1 }
+    let cx = x + CELL_W / 2
+    let cy = y + CELL_H / 2
+    let edge_x = cx + dx * CELL_W / 2
+    let edge_y = cy + dy * CELL_H / 2
+    let sweep: i64 = if dx == dy { 1 } else { 0 }
+    d.push("M${tenths(cx - 5 * dx)} ${tenths(edge_y)}V${tenths(cy + 40 * dy)}A4.5 4.5 0 0 $sweep ${tenths(cx + 40 * dx)} ${tenths(cy - 5 * dy)}H${tenths(edge_x)}V${tenths(cy + 5 * dy)}H${tenths(cx + 40 * dx)}A3.5 3.5 0 0 ${1 - sweep} ${tenths(cx + 5 * dx)} ${tenths(cy + 40 * dy)}V${tenths(edge_y)}z")
+}
+
+/// U+2580 to U+259F. Shades are full here, the caller makes them lighter with `opacity`.
+priv fn push_block(mut d: str, cp: u32, x: i64, y: i64, w: i64) {
+    let right = x + w
+    let bottom = y + CELL_H
+    let mid_x = x + w / 2
+    let mid_y = y + CELL_H / 2
+    match cp {
+        0x2580 => push_rect(mut d, x, y, right, mid_y),
+        0x2590 => push_rect(mut d, mid_x, y, right, bottom),
+        0x2591 | 0x2592 | 0x2593 => push_rect(mut d, x, y, right, bottom),
+        0x2594 => push_rect(mut d, x, y, right, y + CELL_H / 8),
+        0x2595 => push_rect(mut d, right - w / 8, y, right, bottom),
+        _ if cp <= 0x2588 => push_rect(mut d, x, bottom - CELL_H * (cp - 0x2580).to_i64() / 8, right, bottom),
+        _ if cp <= 0x258f => push_rect(mut d, x, y, x + w * (0x2590 - cp).to_i64() / 8, bottom),
+        _ => {
+            // Upper left, upper right, lower left, lower right.
+            let parts = ["0010", "0001", "1000", "1011", "1001", "1110", "1101", "0100", "0110", "0111"][(cp - 0x2596).to_u64()]
+            if parts.byte(0) == '1' { push_rect(mut d, x, y, mid_x, mid_y) }
+            if parts.byte(1) == '1' { push_rect(mut d, mid_x, y, right, mid_y) }
+            if parts.byte(2) == '1' { push_rect(mut d, x, mid_y, mid_x, bottom) }
+            if parts.byte(3) == '1' { push_rect(mut d, mid_x, mid_y, right, bottom) }
+        },
+    }
+}
+
+/// How much of a shade is filled, in percent.
+pub fn opacity(cp: u32) -> u64 {
+    match cp { 0x2591 => 25, 0x2592 => 50, 0x2593 => 75, _ => 100 }
+}
+
+/// Tenths as a decimal number.
+pub fn tenths(v: i64) -> str {
+    let sign = if v < 0 { "-" } else { "" }
+    let a = if v < 0 { -v } else { v }
+    if a % 10 == 0 { "$sign${a / 10}" } else { "$sign${a / 10}.${a % 10}" }
+}
+
+test "numbers have at most one decimal" {
+    assert tenths(84) == "8.4" && tenths(-5) == "-0.5" && tenths(240) == "24" && tenths(0) == "0"
+}
+
+test "the table of arms fits the characters" {
+    for row in ARMS { assert row.len == 64 }
+    assert arms(0x2500) == [1, 0, 1, 0] && arms(0x253c) == [1, 1, 1, 1] && arms(0x254b) == [2, 2, 2, 2]
+    assert arms(0x2550) == [3, 0, 3, 0] && arms(0x256c) == [3, 3, 3, 3] && arms(0x257f) == [0, 2, 0, 1]
+    assert is_shape(0x2502) && is_shape(0x2588) && !is_shape(0x2504) && !is_shape(0x2571) && !is_shape(0x61)
+}
+
+test "a line reaches both edges of its cell" {
+    let d = ""
+    push(mut d, 0x2502, 0, 0, CELL_W)
+    assert d == "M3.7 0H4.7V12H3.7zM3.7 12H4.7V24H3.7z"
+}

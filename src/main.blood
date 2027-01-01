@@ -16,6 +16,8 @@ pub enum Args {
     Check(CheckArgs)
     /// Show which commands would run and which are not marked. Runs nothing.
     List(FileArgs)
+    /// Draw an image of every marked block, in light and dark, from a run.
+    Image(ImageArgs)
 }
 
 /// What `redtape check` takes.
@@ -31,6 +33,19 @@ pub struct CheckArgs {
     progress: ProgressKind,
 }
 
+/// What `redtape image` takes.
+@derive(cli.Command)
+pub struct ImageArgs {
+    @cli.Command(positional: true, help: "The README to run", default: "README.md")
+    file: str,
+    @cli.Command(value_name: "DIR", help: "Write the images to this folder")
+    out: str,
+    @cli.Command(help: "Let the commands be typed and the output follow")
+    animate: bool,
+    @cli.Command(value_name: "DIR", help: "Search programs in DIR before PATH, as for a fresh build")
+    path: Vec<str>,
+}
+
 /// A README to work on.
 @derive(cli.Command)
 pub struct FileArgs {
@@ -44,6 +59,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Rand
         match cli.parse<Args>(std.os.args())? {
             .Check(a) => provide { pty.PtySys, std.os.Libc, std.sys.ProcSys } { check(a) },
             .List(a) => list(a.file),
+            .Image(a) => provide { pty.PtySys, std.os.Libc, std.sys.ProcSys } { image(a) },
         }
     } catch {
         u => cli.report(u),
@@ -78,6 +94,34 @@ fn check(a: CheckArgs) -> u8
         std.sys.Stdio.write_out(if a.json { redtape.json.report(a.file, r, results) } else { redtape.check.report(a.file, results) })?
         if tell { say(redtape.json.progress(.Finished, total, total, a.file)) }
         if results.any({ x => !(x.verdict is .Current) }) { 1 } else { 0 }
+    } catch {
+        std.sys.IoError { kind, path } => { std.sys.Stdio.eprintln("redtape: $path: $kind"); 2 },
+    }
+}
+
+/// `redtape image`: writes `LINE-light.svg` and `LINE-dark.svg` for every marked block. When a
+/// command fails there is nothing worth showing, so no file is written at all.
+fn image(a: ImageArgs) -> u8
+    needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Random, std.sys.Clock, pty.PtySys, std.os.Libc, std.sys.ProcSys }
+{
+    let .Some(r) = load(a.file) else { return 2 }
+    try {
+        let dirs = [std.path.resolve(d)? for d in a.path]
+        let results = redtape.check.all(r, dirs) { _, _ => {} }?
+        let bad = results.filter({ x => redtape.check.reason(x).is_some() })
+        if !bad.is_empty() {
+            std.sys.Stdio.write_out(redtape.check.report(a.file, bad))?
+            return 1
+        }
+        std.sys.Fs.make_dir_all(a.out)?
+        for d in redtape.check.drawings(r, results, a.animate) {
+            for (name, text) in [("light", d.light.clone()), ("dark", d.dark.clone())] {
+                let path = std.path.join(a.out, "${d.line}-$name.svg")
+                std.sys.Fs.write_atomic(path, std.bytes.of_str(text).view_of())?
+                std.sys.Stdio.write_out("$path\n")?
+            }
+        }
+        0
     } catch {
         std.sys.IoError { kind, path } => { std.sys.Stdio.eprintln("redtape: $path: $kind"); 2 },
     }
