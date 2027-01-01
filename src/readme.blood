@@ -1,0 +1,256 @@
+/// Finds the marked commands of a README and where their output stands.
+namespace redtape.readme
+
+/// A part of the output whose value may change from run to run.
+@derive(Copy, Eq, Show)
+pub enum Vary { Date, Time, Duration, Number, Hex }
+
+/// What the mark of a block asks for.
+@derive(Eq)
+pub struct Options {
+    timeout_ms: u64 = 10_000
+    exit: u32 = 0
+    width: u64 = 80
+    shell: str = ""
+    ignore: Vec<Vary> = []
+}
+
+/// One command and the output the README shows for it. `from..to` are the bytes of that
+/// output in the file, so an update can replace exactly them. `words` is the split command,
+/// or empty when a shell gets the whole line.
+pub struct Command {
+    text: str
+    words: Vec<str>
+    line: u64
+    expected: Vec<str>
+    from: u64
+    to: u64
+}
+
+/// A marked block. `indent` is how far its fence is indented, as inside a list.
+pub struct Block {
+    line: u64
+    options: Options
+    commands: Vec<Command>
+    indent: str
+}
+
+/// A command that is shown but not marked, so it never runs.
+pub struct Unmarked {
+    text: str
+    line: u64
+}
+
+pub struct Readme {
+    blocks: Vec<Block>
+    unmarked: Vec<Unmarked>
+}
+
+/// A mark redtape cannot follow. A wrong mark is never skipped, because a check that does
+/// not run looks the same as one that passes.
+@derive(Eq, Show)
+pub struct BadMark {
+    line: u64
+    why: str
+}
+
+/// One line of the file without its line ending.
+priv struct Line {
+    text: str
+    start: u64
+    next: u64
+}
+
+priv fn lines_of(text: str) -> Vec<Line> {
+    let out: Vec<Line> = []
+    let at = 0u64
+    while at < text.len() {
+        let end = text.find_from("\n", at) ?? text.len()
+        let next = std.num.min(end + 1, text.len())
+        let cut = if end > at && text.byte(end - 1) == '\r' { end - 1 } else { end }
+        out.push(Line { text: text[at..cut].clone(), start: at, next })
+        at = next
+    }
+    out
+}
+
+/// A run of backticks or tildes that opens or closes a code block.
+@derive(Copy)
+priv struct Fence {
+    indent: u64
+    sign: u8
+    len: u64
+    bare: bool
+}
+
+priv fn fence_of(line: str) -> Option<Fence> {
+    let indent = std.text.skip_bytes(line, 0) { b => b == ' ' || b == '\t' }
+    if indent == line.len() { return .None }
+    let sign = line.byte(indent)
+    if sign != '`' && sign != '~' { return .None }
+    let end = std.text.skip_bytes(line, indent) { b => b == sign }
+    if end - indent < 3 { return .None }
+    let info: view str = line[end..line.len()]
+    // `` ```a``` `` on one line is inline code.
+    if sign == '`' && info.contains("`") { return .None }
+    .Some(Fence { indent, sign, len: end - indent, bare: info.trim().is_empty() })
+}
+
+priv fn closes(open: Fence, line: str) -> bool {
+    if fence_of(line) is .Some(f) { f.bare && f.sign == open.sign && f.len >= open.len } else { false }
+}
+
+/// The text inside `<!-- redtape ... -->`, or `.None` when the line is something else.
+priv fn mark_of(line: str) -> Option<str> {
+    let t = line.trim()
+    if !t.starts_with("<!--") || !t.ends_with("-->") || t.len() < 7 { return .None }
+    let inner = t[4..t.len() - 3].trim()
+    if inner == "redtape" { return .Some("") }
+    if inner.starts_with("redtape ") { .Some(inner[8..inner.len()].clone()) } else { .None }
+}
+
+/// `30s`, `500ms` or `2m` in milliseconds.
+priv fn millis_of(s: str) -> Option<u64> {
+    let digits = std.text.skip_bytes(s, 0) { b => b >= '0' && b <= '9' }
+    let unit: u64 = match s[digits..s.len()] {
+        "ms" => 1,
+        "s" => 1_000,
+        "m" => 60_000,
+        _ => return .None,
+    }
+    let n: Option<u64> = try std.num.parse_u64(s[0..digits])
+    // An hour is far above any README command and keeps the product small.
+    if n is .Some(v) && v > 0 && v <= 3_600_000 / unit { .Some(v * unit) } else { .None }
+}
+
+priv fn vary_of(name: str) -> Option<Vary> {
+    match name {
+        "date" => .Some(.Date),
+        "time" => .Some(.Time),
+        "duration" => .Some(.Duration),
+        "number" => .Some(.Number),
+        "hex" => .Some(.Hex),
+        _ => .None,
+    }
+}
+
+/// The shells redtape knows how to hand a line to.
+const SHELLS: Vec<str> = ["sh", "bash", "zsh", "cmd", "pwsh", "powershell"]
+
+/// Reads the options of a mark that stands on `line`.
+pub fn options(text: str, line: u64) -> Options fails { BadMark } {
+    let o = Options {}
+    for word in text.split(" ") {
+        if word.is_empty() { continue }
+        let eq = word.find("=") ?? word.len()
+        if eq == word.len() { fail BadMark { line, why: "option '$word' needs a value, as in timeout=30s" } }
+        let value = word[eq + 1..word.len()].clone()
+        match word[0..eq] {
+            "timeout" => {
+                let .Some(ms) = millis_of(value) else { fail BadMark { line, why: "'$value' is not a time up to 60m, write 500ms, 30s or 2m" } }
+                o.timeout_ms = ms
+            }
+            "exit" => {
+                let n = std.num.parse_u64(value) ?? 256
+                if n > 255 { fail BadMark { line, why: "'$value' is not an exit code from 0 to 255" } }
+                o.exit = n.to_u32()
+            }
+            "width" => {
+                let n = std.num.parse_u64(value) ?? 0
+                if n < 20 || n > 400 { fail BadMark { line, why: "width must be from 20 to 400, not '$value'" } }
+                o.width = n
+            }
+            "shell" => {
+                if !SHELLS.contains(value) { fail BadMark { line, why: "unknown shell '$value', known are ${std.text.join(SHELLS, ", ")}" } }
+                o.shell = value
+            }
+            "ignore" => {
+                for name in value.split(",") {
+                    let .Some(v) = vary_of(name) else { fail BadMark { line, why: "cannot ignore '$name', known are date, time, duration, number and hex" } }
+                    if !o.ignore.contains(v) { o.ignore.push(v) }
+                }
+            }
+            _ => fail BadMark { line, why: "unknown option '${word[0..eq]}'" },
+        }
+    }
+    o
+}
+
+/// `line` without the indentation of its block.
+priv fn unindent(line: str, by: u64) -> str {
+    let n = std.text.skip_bytes(line, 0) { b => b == ' ' || b == '\t' }
+    line[std.num.min(n, by)..line.len()].clone()
+}
+
+/// The command on `line`, if it starts with the prompt.
+priv fn prompt_of(line: str) -> Option<str> {
+    if line.starts_with("$$ ") { .Some(line[2..line.len()].trim()) } else { .None }
+}
+
+/// Reads a README. Marks inside other code blocks are examples and have no effect.
+pub fn parse(text: str) -> Readme fails { BadMark } {
+    let lines = lines_of(text)
+    let out = Readme { blocks: [], unmarked: [] }
+    let mark: Option<str> = .None
+    let i = 0u64
+    while i < lines.len() {
+        let found = fence_of(lines[i].text)
+        let .Some(open) = found else {
+            if mark.is_some() { fail BadMark { line: i, why: "the mark must stand directly above a code block" } }
+            mark = mark_of(lines[i].text)
+            i += 1
+            continue
+        }
+        let first = i + 1
+        let end = first
+        while end < lines.len() && !closes(open, lines[end].text) { end += 1 }
+        if mark is .Some(m) {
+            if end == lines.len() { fail BadMark { line: first, why: "the code block is never closed" } }
+            let o = options(m, i)?
+            out.blocks.push(block_of(lines, first, end, open.indent, move o)?)
+        } else {
+            for k in first..end {
+                if prompt_of(unindent(lines[k].text, open.indent)) is .Some(t) { out.unmarked.push(Unmarked { text: t.clone(), line: k + 1 }) }
+            }
+        }
+        mark = .None
+        i = end + 1
+    }
+    if mark.is_some() { fail BadMark { line: lines.len(), why: "the mark must stand directly above a code block" } }
+    out
+}
+
+/// Splits a command now, so a line redtape cannot run is found before anything has run.
+priv fn words_of(text: str, line: u64) -> Vec<str> fails { BadMark } {
+    try {
+        let words = redtape.words.split(text)?
+        if words.is_empty() { fail BadMark { line, why: "there is no command after the prompt" } }
+        words
+    } catch {
+        redtape.words.Error.OpenQuote => fail BadMark { line, why: "a quote is never closed" },
+        redtape.words.Error.NeedsShell { sign } => fail BadMark { line, why: "'$sign' needs a shell, add shell=sh to the mark or put it in single quotes" },
+        _ => ?,
+    }
+}
+
+/// The commands between the fences of a marked block: lines `first..end`, counted from 0.
+priv fn block_of(lines: Vec<Line>, first: u64, end: u64, indent: u64, move options: Options) -> Block fails { BadMark } {
+    let commands: Vec<Command> = []
+    for k in first..end {
+        let line = unindent(lines[k].text, indent)
+        if prompt_of(line) is .Some(t) {
+            if t.is_empty() { fail BadMark { line: k + 1, why: "there is no command after the prompt" } }
+            let words = if options.shell.is_empty() { words_of(t, k + 1)? } else { [] }
+            commands.push(Command { text: t.clone(), words, line: k + 1, expected: [], from: lines[k].next, to: lines[k].next })
+        } else if commands.is_empty() {
+            fail BadMark { line: k + 1, why: "a marked block must start with a command, written as '$$ command'" }
+        } else {
+            let last = commands.len() - 1
+            commands[last].expected.push(line)
+            commands[last].to = lines[k].next
+        }
+    }
+    if commands.is_empty() { fail BadMark { line: first, why: "the marked block is empty" } }
+    let fence = lines[first - 1].text
+    Block { line: first, options, commands, indent: fence[0..indent].clone() }
+}

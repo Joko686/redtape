@@ -1,0 +1,60 @@
+/// Splits a command line into words without a shell.
+namespace redtape.words
+
+/// Why a line cannot be split.
+@derive(Eq, Show)
+pub enum Error {
+    /// A quote is never closed.
+    OpenQuote
+    /// The line uses something only a shell understands, such as a pipe.
+    NeedsShell { sign: str }
+}
+
+/// What a shell would treat specially outside quotes.
+const SPECIAL: str = "|&;<>()`*?"
+
+/// The words of `line`. Quotes group words; in double quotes `\"` and `\\` stand for the
+/// second character. A backslash outside quotes is kept, so Windows paths work. A word that
+/// starts with `#` begins a comment.
+pub fn split(line: str) -> Vec<str> fails { Error } {
+    let words: Vec<str> = []
+    let word = std.bytes.Bytes.new()
+    let open = false
+    let i = 0u64
+    while i < line.len() {
+        let c = line.byte(i)
+        if c == '\'' || c == '"' {
+            open = true
+            i += 1
+            while i < line.len() && line.byte(i) != c {
+                let next = if i + 1 < line.len() { line.byte(i + 1) } else { 0 }
+                if c == '"' && line.byte(i) == '\\' && (next == '"' || next == '\\') { i += 1 }
+                if c == '"' && line.byte(i) == '$' { fail Error.NeedsShell { sign: "$$" } }
+                word.push_byte(line.byte(i))
+                i += 1
+            }
+            if i == line.len() { fail Error.OpenQuote }
+        } else if c == ' ' || c == '\t' {
+            if open { words.push(text_of(word)) }
+            word.clear()
+            open = false
+        } else if c == '#' && !open {
+            break
+        } else {
+            if c == '$' { fail Error.NeedsShell { sign: "$$" } }
+            for s in 0..SPECIAL.len() {
+                if SPECIAL.byte(s) == c { fail Error.NeedsShell { sign: SPECIAL[s..s + 1].clone() } }
+            }
+            word.push_byte(c)
+            open = true
+        }
+        i += 1
+    }
+    if open { words.push(text_of(word)) }
+    words
+}
+
+/// Words are cut only at ASCII characters, so the bytes stay valid text.
+priv fn text_of(b: std.bytes.Bytes) -> str {
+    b.to_str() ?? ""
+}

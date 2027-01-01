@@ -6,36 +6,86 @@ namespace redtape
 @cli.Command(name: "redtape", version: "0.1.0", about: "Checks that the commands in a README still print what the README says.")
 pub enum Args {
     /// Run the marked commands and compare their output with the README.
-    Check(CheckArgs)
+    Check(FileArgs)
+    /// Show which commands would run and which are not marked. Runs nothing.
+    List(FileArgs)
 }
 
-/// What `redtape check` takes.
+/// A README to work on.
 @derive(cli.Command)
-pub struct CheckArgs {
+pub struct FileArgs {
     @cli.Command(positional: true, help: "The README to check", default: "README.md")
     file: str,
 }
 
 /// Exit codes: 0 everything matches, 1 something is out of date, 2 redtape could not do its work.
-pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     try {
         match cli.parse<Args>(std.os.args())? {
             .Check(_) => {
                 std.sys.Stdio.eprintln("redtape: check is not built yet")
                 2
-            }
+            },
+            .List(a) => list(a.file),
         }
     } catch {
         u => cli.report(u),
     }
 }
 
+/// Reads `file`, or says on stderr why that is not possible.
+fn load(file: str) -> Option<redtape.readme.Readme> needs { std.sys.Fs, std.sys.Stdio } {
+    try {
+        .Some(redtape.readme.parse(std.sys.Fs.read_text(file)?)?)
+    } catch {
+        redtape.readme.BadMark { line, why } => { std.sys.Stdio.eprintln("$file:$line: $why"); .None },
+        std.Malformed { .. } => { std.sys.Stdio.eprintln("redtape: $file is not UTF-8 text"); .None },
+        std.sys.IoError { kind, .. } => { std.sys.Stdio.eprintln("redtape: cannot read $file: $kind"); .None },
+    }
+}
+
+/// `redtape list`
+fn list(file: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    let .Some(r) = load(file) else { return 2 }
+    let out = ""
+    let marked = 0u64
+    for b in r.blocks {
+        for c in b.commands {
+            marked += 1
+            out.push("$file:${c.line}  ${c.text}\n")
+        }
+    }
+    out.push(if marked == 0 { "No command is marked.\n" } else { "$marked marked, they run with redtape check.\n" })
+    if !r.unmarked.is_empty() {
+        out.push("\nNot marked, never run:\n")
+        for u in r.unmarked { out.push("$file:${u.line}  ${u.text}\n") }
+    }
+    try { std.sys.Stdio.write_out(out)?; 0 } catch { std.sys.IoError { .. } => 2 }
+}
+
 test "check takes README.md when no file is named" {
-    let .Check(a) = cli.parse<Args>(["check"])?
+    let .Check(a) = cli.parse<Args>(["check"])? else { assert false; return }
     assert a.file == "README.md"
 }
 
 test "check takes the file it is given" {
-    let .Check(a) = cli.parse<Args>(["check", "docs/usage.md"])?
+    let .Check(a) = cli.parse<Args>(["check", "docs/usage.md"])? else { assert false; return }
     assert a.file == "docs/usage.md"
+}
+
+test "list shows marked and unmarked commands" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.write_text("R.md", "<!-- redtape -->\n```\n$$ tool\n```\n```\n$$ rm x\n```\n")?
+        assert list("R.md") == 0
+        assert std.sys.Stdio.Capture.stdout_text()? == "R.md:3  tool\n1 marked, they run with redtape check.\n\nNot marked, never run:\nR.md:6  rm x\n"
+    }
+}
+
+test "a file that cannot be read or followed gives exit code 2" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.write_text("R.md", "<!-- redtape tiemout=3s -->\n```\n$$ tool\n```\n")?
+        assert list("R.md") == 2
+        assert list("missing.md") == 2
+        assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
+    }
 }

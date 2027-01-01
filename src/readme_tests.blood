@@ -1,0 +1,120 @@
+namespace redtape.readme
+
+fn why_of(text: str) -> (u64, str) {
+    try { let _ = parse(text)?; (0, "") } catch { BadMark { line, why } => (line, why) }
+}
+
+test "a marked block gives commands with their output" {
+    let text = "# Tool\n\n<!-- redtape -->\n```console\n$$ tool --version\ntool 1.0.0\n$$ tool list\na\n\nb\n```\nend\n"
+    let r = parse(text)?
+    assert r.blocks.len() == 1
+    let b = r.blocks[0]
+    assert b.line == 4 && b.commands.len() == 2
+    assert b.commands[0].text == "tool --version" && b.commands[0].line == 5
+    assert b.commands[0].expected == ["tool 1.0.0"]
+    assert b.commands[1].expected == ["a", "", "b"]
+    assert text[b.commands[0].from..b.commands[0].to] == "tool 1.0.0\n"
+    assert text[b.commands[1].from..b.commands[1].to] == "a\n\nb\n"
+}
+
+test "a command without output has an empty range at the right place" {
+    let text = "<!-- redtape -->\n```\n$$ true\n$$ tool\nx\n```\n"
+    let c = parse(text)?.blocks[0].commands
+    assert c[0].expected.is_empty() && c[0].from == c[0].to
+    assert text[c[0].from..c[0].from + 6] == "$$ tool"
+}
+
+test "unmarked commands are listed and never become commands to run" {
+    let r = parse("```sh\n$$ rm -rf /\n```\n\n<!-- redtape -->\n```\n$$ tool\n```\n\n~~~\n$$ other\n~~~\n")?
+    assert r.blocks.len() == 1 && r.blocks[0].commands.len() == 1
+    assert r.blocks[0].commands[0].text == "tool"
+    assert r.unmarked.len() == 2
+    assert r.unmarked[0].text == "rm -rf /" && r.unmarked[0].line == 2
+    assert r.unmarked[1].text == "other" && r.unmarked[1].line == 11
+}
+
+test "a mark inside another code block is only an example" {
+    let r = parse("````markdown\n<!-- redtape -->\n```console\n$$ tool\n```\n````\n")?
+    assert r.blocks.is_empty()
+    assert r.unmarked.len() == 1
+}
+
+test "Windows line endings" {
+    let text = "<!-- redtape -->\r\n```\r\n$$ tool\r\none\r\n```\r\n"
+    let c = parse(text)?.blocks[0].commands
+    assert c[0].text == "tool" && c[0].expected == ["one"]
+    assert text[c[0].from..c[0].to] == "one\r\n"
+}
+
+test "a block inside a list keeps its own indentation" {
+    let r = parse("1. Run:\n\n   <!-- redtape -->\n   ```\n   $$ tool\n   a\n     b\n   ```\n")?
+    assert r.blocks[0].indent == "   "
+    assert r.blocks[0].commands[0].expected == ["a", "  b"]
+}
+
+test "longer fences contain shorter ones" {
+    let r = parse("<!-- redtape -->\n````\n$$ tool\n```\nx\n```\n````\n")?
+    assert r.blocks[0].commands[0].expected == ["```", "x", "```"]
+}
+
+test "other comments are not marks" {
+    let r = parse("<!-- redtaped -->\n```\n$$ a\n```\n<!-- see redtape -->\n```\n$$ b\n```\n")?
+    assert r.blocks.is_empty() && r.unmarked.len() == 2
+}
+
+test "every option is read" {
+    let o = options("timeout=30s exit=1 width=100 shell=sh ignore=date,duration", 3)?
+    assert o == Options { timeout_ms: 30_000, exit: 1, width: 100, shell: "sh", ignore: [.Date, .Duration] }
+    assert options("", 1)? == Options {}
+    assert options("timeout=500ms", 1)?.timeout_ms == 500
+    assert options("timeout=2m", 1)?.timeout_ms == 120_000
+}
+
+test "a wrong option is an error that names it" {
+    for word in ["timeot=3s", "timeout", "timeout=3", "timeout=0s", "timeout=99999999999999999999s", "timeout=61m", "exit=256", "exit=x", "width=5", "shell=fish", "ignore=dates", "ignore="] {
+        let bad = try options(word, 7)
+        let .Err(e) = bad else { assert false; return }
+        assert e.line == 7 && !e.why.is_empty()
+    }
+}
+
+test "a mark that guards nothing is an error" {
+    assert why_of("<!-- redtape -->\n\n```\n$$ a\n```\n").0 == 1
+    assert why_of("text\n<!-- redtape -->\n").0 == 2
+    assert why_of("<!-- redtape -->\n<!-- redtape -->\n```\n$$ a\n```\n").0 == 1
+}
+
+test "a marked block must be complete" {
+    assert why_of("<!-- redtape -->\n```\n$$ a\n").1.contains("never closed")
+    assert why_of("<!-- redtape -->\n```\n```\n").1.contains("empty")
+    assert why_of("<!-- redtape -->\n```\noutput\n$$ a\n```\n") == (3, "a marked block must start with a command, written as '$$ command'")
+    assert why_of("<!-- redtape -->\n```\n$$ \n```\n").0 == 3
+}
+
+test "a line that needs a shell is refused, unless the mark names one" {
+    let block = "```\n$$ a | b\n```\n"
+    assert why_of("<!-- redtape -->\n$block") == (3, "'|' needs a shell, add shell=sh to the mark or put it in single quotes")
+    let c = parse("<!-- redtape shell=sh -->\n$block")?.blocks[0].commands
+    assert c[0].text == "a | b" && c[0].words.is_empty()
+    assert why_of("<!-- redtape -->\n```\n$$ # only a comment\n```\n").0 == 3
+}
+
+test "the byte range of an output is exactly its lines, whatever the output" (seed: u64, mut random: std.Tape) {
+    let parts = ["```", "~~~", "x", "", "  y", "\r", "ä", "<!-- redtape -->", "$$"]
+    let text = "<!-- redtape -->\n````\n$$ a\n"
+    for _ in 0..random.pick(9) { text.push("${parts[random.pick(parts.len())]}\n") }
+    text.push("````\n")
+    let c = parse(text)?.blocks[0].commands
+    let shown = lines_of(text[c[0].from..c[0].to])
+    assert shown.len() == c[0].expected.len()
+    for i in 0..shown.len() { assert shown[i].text == c[0].expected[i] }
+}
+
+test "any text is read or refused with a line that exists" (seed: u64, mut random: std.Tape) {
+    let parts = ["<!-- redtape -->", "<!-- redtape exit=1 -->", "```", "````", "$$ a", "$$ ", "x", "", "  ```", "ä"]
+    let text = "start\n"
+    for _ in 0..random.pick(12) { text.push("${parts[random.pick(parts.len())]}\n") }
+    let last = lines_of(text).len()
+    let line = try { parse(text)?; 1 } catch { BadMark { line, .. } => line }
+    assert line >= 1 && line <= last
+}

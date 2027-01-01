@@ -9,7 +9,8 @@ In many READMEs the example output is older than the program. redtape runs the c
 you mark, compares what they print with what the README says, and points at the line that
 is out of date.
 
-**In development.** There is no release yet. [docs/design.md](docs/design.md) describes what
+**In development.** There is no release yet. So far `redtape list` shows which commands of a
+README are marked. [docs/design.md](docs/design.md) describes what
 is being built.
 
 redtape is written in [Blood](https://github.com/anomalyco/blood), a young language without a
