@@ -1,0 +1,164 @@
+/// Hides the parts of a line that may change from run to run.
+namespace redtape.vary
+
+/// `line` with every part named in `kinds` replaced by a placeholder, so two lines that differ
+/// only there are equal. A part that is missing on one side still shows.
+pub fn hide(line: str, kinds: [redtape.readme.Vary]) -> str {
+    let s = line.clone()
+    // The longest forms first: a date contains numbers, and a duration is a number with a unit.
+    if has(kinds, .Date) { s = each(s, "<date>", date_at) }
+    if has(kinds, .Time) { s = each(s, "<time>", time_at) }
+    if has(kinds, .Duration) { s = each(s, "<duration>", duration_at) }
+    if has(kinds, .Hex) { s = each(s, "<hex>", hex_at) }
+    if has(kinds, .Number) { s = each(s, "<number>", number_at) }
+    s
+}
+
+priv fn has(kinds: [redtape.readme.Vary], k: redtape.readme.Vary) -> bool {
+    for x in kinds { if x == k { return true } }
+    false
+}
+
+/// Replaces what `find` recognises at a word start. `find` gives the length of the part, or 0.
+priv fn each(s: str, name: str, find: (str, u64) -> u64) -> str {
+    let out = std.bytes.Bytes.new()
+    let i = 0u64
+    while i < s.len() {
+        let n = if i == 0 || !is_word(s.byte(i - 1)) { find(s, i) } else { 0 }
+        if n > 0 {
+            out.push_str(name)
+            i += n
+        } else {
+            out.push_byte(s.byte(i))
+            i += 1
+        }
+    }
+    out.to_str() ?? s.clone()
+}
+
+priv fn is_digit(b: u8) -> bool { b >= '0' && b <= '9' }
+priv fn is_word(b: u8) -> bool { is_digit(b) || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b == '_' || b >= 128 }
+
+/// Whether the word ends at `at`.
+priv fn ends(s: str, at: u64) -> bool { at >= s.len() || !is_word(s.byte(at)) }
+
+/// Matches `shape`, where `0` is a digit and anything else itself. Gives its length, or 0.
+priv fn shape_at(s: str, at: u64, shape: str) -> u64 {
+    if at + shape.len() > s.len() { return 0 }
+    for k in 0..shape.len() {
+        let want = shape.byte(k)
+        let got = s.byte(at + k)
+        if !(if want == '0' { is_digit(got) } else { want == got }) { return 0 }
+    }
+    shape.len()
+}
+
+/// `2027-01-31`, `2027/01/31`, `31.01.2027`, with a time after `T` if there is one.
+priv fn date_at(s: str, at: u64) -> u64 {
+    for shape in ["0000-00-00", "0000/00/00", "00.00.0000", "00/00/0000"] {
+        let n = shape_at(s, at, shape)
+        if n == 0 { continue }
+        if at + n < s.len() && s.byte(at + n) == 'T' {
+            let t = time_at(s, at + n + 1)
+            if t > 0 { return n + 1 + t }
+        }
+        if ends(s, at + n) { return n }
+    }
+    0
+}
+
+/// `14:05`, `14:05:09`, with a fraction and a zone if there is one.
+priv fn time_at(s: str, at: u64) -> u64 {
+    let n = shape_at(s, at, "00:00")
+    if n == 0 { return 0 }
+    n += shape_at(s, at + n, ":00")
+    if at + n + 1 < s.len() && s.byte(at + n) == '.' && is_digit(s.byte(at + n + 1)) {
+        n += 1
+        while at + n < s.len() && is_digit(s.byte(at + n)) { n += 1 }
+    }
+    if at + n < s.len() && s.byte(at + n) == 'Z' { n += 1 }
+    n += std.num.max(shape_at(s, at + n, "+00:00"), shape_at(s, at + n, "-00:00"))
+    if ends(s, at + n) { n } else { 0 }
+}
+
+/// Digits, also grouped or with a fraction: `7`, `1,024`, `0.35`.
+priv fn digits_at(s: str, at: u64) -> u64 {
+    let n = 0u64
+    while at + n < s.len() {
+        let b = s.byte(at + n)
+        let inner = (b == '.' || b == ',') && n > 0 && at + n + 1 < s.len() && is_digit(s.byte(at + n + 1))
+        if !is_digit(b) && !inner { break }
+        n += 1
+    }
+    n
+}
+
+priv fn number_at(s: str, at: u64) -> u64 {
+    let n = digits_at(s, at)
+    if n > 0 && ends(s, at + n) { n } else { 0 }
+}
+
+/// A number with a unit of time, such as `3.2s`, `15 ms` or `1m 20s`.
+priv fn duration_at(s: str, at: u64) -> u64 {
+    let n = 0u64
+    while true {
+        let gap = if n > 0 && at + n < s.len() && s.byte(at + n) == ' ' { 1u64 } else { 0 }
+        let part = one_duration(s, at + n + gap)
+        if part == 0 { break }
+        n += gap + part
+    }
+    n
+}
+
+priv fn one_duration(s: str, at: u64) -> u64 {
+    let d = digits_at(s, at)
+    if d == 0 { return 0 }
+    let from = at + d
+    let gap = if from < s.len() && s.byte(from) == ' ' { 1u64 } else { 0 }
+    for unit in ["milliseconds", "millisecond", "seconds", "second", "minutes", "minute", "hours", "hour", "secs", "sec", "mins", "min", "ns", "µs", "us", "ms", "s", "m", "h"] {
+        let end = from + gap + unit.len()
+        if std.text.matches_at(s, from + gap, unit) && (ends(s, end) || (gap == 0 && is_digit(s.byte(end)))) { return d + gap + unit.len() }
+    }
+    0
+}
+
+/// A hash or address: at least 7 hexadecimal digits with a digit among them, or `0x` and any.
+priv fn hex_at(s: str, at: u64) -> u64 {
+    let start = if std.text.matches_at(s, at, "0x") { at + 2 } else { at }
+    let digit = false
+    let end = start
+    while end < s.len() {
+        let b = s.byte(end)
+        if !is_digit(b) && !(b >= 'a' && b <= 'f') && !(b >= 'A' && b <= 'F') { break }
+        if is_digit(b) { digit = true }
+        end += 1
+    }
+    let long = if start > at { end > start } else { end - start >= 7 && digit }
+    if long && ends(s, end) { end - at } else { 0 }
+}
+
+test "dates and times" {
+    assert hide("built 2027-01-31 at 14:05:09", [.Date, .Time]) == "built <date> at <time>"
+    assert hide("2027-01-31T14:05:09.123Z ok", [.Date]) == "<date> ok"
+    assert hide("2027-01-31T14:05:09+02:00", [.Date]) == "<date>"
+    assert hide("31.01.2027, 14:05", [.Date, .Time]) == "<date>, <time>"
+    assert hide("version 1.2.3", [.Date, .Time]) == "version 1.2.3"
+}
+
+test "durations" {
+    for d in ["3.2s", "15 ms", "1m 20s", "1m20s", "0.35 seconds", "12µs", "2 hours"] {
+        assert hide("done in $d.", [.Duration]) == "done in <duration>."
+    }
+    assert hide("3 files, 12 modules", [.Duration]) == "3 files, 12 modules"
+}
+
+test "numbers and hashes" {
+    assert hide("1,024 files, 7 new, v2", [.Number]) == "<number> files, <number> new, v2"
+    assert hide("85c4295 Fix decade at 0x7ff", [.Hex]) == "<hex> Fix decade at <hex>"
+    assert hide("defaced facade", [.Hex]) == "defaced facade"
+}
+
+test "only what is asked for is hidden, and text outside ASCII survives" {
+    assert hide("grün 3s 2027-01-31", []) == "grün 3s 2027-01-31"
+    assert hide("grün 3s – fertig", [.Duration]) == "grün <duration> – fertig"
+}
