@@ -31,6 +31,8 @@ pub struct CheckArgs {
     path: Vec<str>,
     @cli.Command(help: "Write the report as JSON")
     json: bool,
+    @cli.Command(value_name: "FILE", help: "Also write the report as JSON to FILE", default: "")
+    report: str,
     @cli.Command(help: "Write progress to stderr, one JSON object per line", default: "none")
     progress: ProgressKind,
 }
@@ -108,7 +110,9 @@ fn check(a: CheckArgs) -> u8
             if tell { say(redtape.json.progress(.Step, done, total, text)) }
         }, { => true })?
         let images = redtape.images.files(a.file, r, results)?
-        std.sys.Stdio.write_out(if a.json { redtape.json.report(a.file, r, results, images) } else { redtape.check.report(a.file, results, images) })?
+        let json = if a.json || !a.report.is_empty() { redtape.json.report(a.file, r, results, images) } else { "" }
+        if !a.report.is_empty() { std.sys.write_text(a.report, json)? }
+        std.sys.Stdio.write_out(if a.json { json } else { redtape.check.report(a.file, results, images) })?
         if tell { say(redtape.json.progress(.Finished, total, total, a.file)) }
         if results.any({ x => !(x.verdict is .Current) }) || images.any({ i => !(i.state is .Current) }) { 1 } else { 0 }
     } catch {

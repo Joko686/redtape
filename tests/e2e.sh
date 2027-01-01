@@ -113,6 +113,9 @@ if node tests/json.js "$work/report.json" "$work/progress.txt"; then pass "repor
 if grep -qF token-123 "$work/report.json" "$work/progress.txt"; then fail "a secret is in the JSON output"; else pass "no secret in the JSON output"; fi
 
 # Images: the same on every system, so they are compared with the samples in docs/.
+got=$("$build/redtape" check tests/outdated.md --path "$build" --report "$(native "$work/beside.json")" 2>&1)
+"$build/redtape" check tests/outdated.md --path "$build" --json > "$work/alone.json"
+if diff <(printf '%s\n' "$got") tests/outdated.txt && cmp "$work/beside.json" "$work/alone.json"; then pass "the JSON report can be written beside the text"; else fail "--report"; fi
 image() { "$build/redtape" image "$1" --path "$build" --out "$(native "$work/$2")" ${3:+"$3"} > "$work/$2.txt" 2>&1; }
 image tests/images.md still; code=$?
 image tests/images.md moving --animate
