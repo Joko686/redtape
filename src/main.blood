@@ -2,7 +2,7 @@
 namespace redtape
 
 /// The version in `--version` and in reports. The release check compares it with `package.blood`.
-pub const VERSION: str = "0.1.1"
+pub const VERSION: str = "0.1.2"
 
 /// How to report progress.
 @derive(cli.Value, Copy, Eq)
@@ -10,7 +10,7 @@ pub enum ProgressKind { None, Json }
 
 /// Checks that the commands in a README still print what the README says.
 @derive(cli.Command)
-@cli.Command(name: "redtape", version: "0.1.1", about: "Checks that the commands in a README still print what the README says.")
+@cli.Command(name: "redtape", version: "0.1.2", about: "Checks that the commands in a README still print what the README says.")
 pub enum Args {
     /// Run the marked commands and compare their output with the README.
     Check(CheckArgs)

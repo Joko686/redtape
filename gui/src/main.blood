@@ -183,7 +183,7 @@ pub fn on(mut s: State, move msg: Msg, board: std.sync.Mutex<redtape.gui.work.Bo
 
 /// What the program takes.
 @derive(cli.Command)
-@cli.Command(name: "redtape-gui", version: "0.1.1", about: "The window of redtape.")
+@cli.Command(name: "redtape-gui", version: "0.1.2", about: "The window of redtape.")
 pub struct Args {
     @cli.Command(positional: true, help: "The README to open", default: "README.md")
     file: str,
