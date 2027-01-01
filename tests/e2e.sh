@@ -126,4 +126,33 @@ DEPLOY_TOKEN=test-token-123 image "$(native "$work/leak.md")" leak
 if [ -s "$work/leak/2-dark.svg" ]; then pass "the command with the secret is drawn"; else fail "the command with the secret is not drawn"; cat "$work/leak.txt"; fi
 if grep -rqE 'token-123|ghp_' "$work/leak"; then fail "a secret is in an image"; else pass "no secret in the images"; fi
 
+# Updating: asks first, touches nothing else, and a second run has nothing to do.
+mkdir "$work/repo"
+head='# Title  \r\n\r\n<!-- redtape animate=docs/demo -->\r\n```console\r\n$ fixture version\r\nfixture'
+tail='.0.0\r\n\r\n$ fixture lines 1\r\nline 1\r\n```\r\n\r\n'
+picture='<picture>\r\n  <source media="(prefers-color-scheme: dark)" srcset="docs/demo-dark.svg">\r\n  <img alt="Terminal: fixture version; fixture lines 1" src="docs/demo-light.svg">\r\n</picture>\r\n\r\n'
+printf "$head 1${tail}Text\t after" > "$work/before.md"
+printf "$head 2$tail${picture}Text\t after" > "$work/after.md"
+cp "$work/before.md" "$work/repo/README.md"
+readme=$(native "$work/repo/README.md")
+update() { got=$("$build/redtape" update "$readme" --path "$build" "$@" 2>&1); code=$?; }
+update < /dev/null
+if [ $code = 1 ] && cmp "$work/repo/README.md" "$work/before.md" && [ ! -e "$work/repo/docs" ]; then pass "without an answer nothing is written"; else fail "without an answer: exit code $code"; echo "$got"; fi
+has "the difference is shown before the question" "+ fixture 2.0.0"
+update <<< "n"
+if [ $code = 1 ] && cmp "$work/repo/README.md" "$work/before.md"; then pass "no means no"; else fail "no: exit code $code"; fi
+update <<< "y"
+if [ $code = 0 ] && cmp "$work/repo/README.md" "$work/after.md" && [ -s "$work/repo/docs/demo-dark.svg" ]; then pass "yes writes the README and its images"; else fail "yes: exit code $code"; echo "$got"; fi
+check "the updated README matches" 0 "$readme"
+update --yes
+if [ $code = 0 ] && cmp "$work/repo/README.md" "$work/after.md"; then pass "a second update changes nothing"; else fail "a second update: exit code $code"; echo "$got"; fi
+echo "<!-- old -->" >> "$work/repo/docs/demo-dark.svg"
+check "an image that is out of date" 1 "$readme"
+has "the image is named" "docs/demo-dark.svg"
+update --yes
+check "the image is drawn again" 0 "$readme"
+cp tests/outdated.md "$work/repo/README.md"
+update --yes
+if [ $code = 1 ] && cmp tests/outdated.md "$work/repo/README.md"; then pass "a README with a failing command is left alone"; else fail "a failing command: exit code $code"; echo "$got"; fi
+
 exit $failed
