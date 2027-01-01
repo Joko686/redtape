@@ -67,7 +67,7 @@ pub fn draw(shots: Vec<Shot>, theme: redtape.colour.Theme, width: u64, animate: 
     let high = redtape.shape.tenths(h)
     let panel = "<rect x=\"0.5\" y=\"0.5\" width=\"${redtape.shape.tenths(w - 10)}\" height=\"${redtape.shape.tenths(h - 10)}\" rx=\"7.5\""
     let s = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"$wide\" height=\"$high\" viewBox=\"0 0 $wide $high\" role=\"img\" xml:space=\"preserve\">\n"
-    s.push("<title>${title(shots)}</title>\n<style>\ntext{font:14px $FONTS;white-space:pre}\npath{shape-rendering:crispEdges}\n")
+    s.push("<title>${title([shot.command.clone() for shot in shots])}</title>\n<style>\ntext{font:14px $FONTS;white-space:pre}\npath{shape-rendering:crispEdges}\n")
     for i in 0u64..inks.len() { s.push(".c$i{${inks[i].css}}\n") }
     if animate { push_motion(mut s, lines, w) }
     s.push("</style>\n$panel fill=\"${redtape.colour.css(base.back)}\"/>\n")
@@ -273,13 +273,13 @@ priv fn escape(s: str) -> str {
     s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 }
 
-/// The commands, for screen readers.
-priv fn title(shots: Vec<Shot>) -> str {
+/// What the image shows, for screen readers. Escaped for XML and HTML.
+pub fn title(commands: Vec<str>) -> str {
     let s = ""
-    for shot in shots {
+    for command in commands {
         if !s.is_empty() { s.push("; ") }
         let cells: Vec<Cell> = []
-        push_cells(mut cells, shot.command, TEXT)
+        push_cells(mut cells, command, TEXT)
         for c in cells { s.push(c.text) }
     }
     "Terminal: ${escape(s)}"

@@ -1,0 +1,101 @@
+/// `redtape update`: puts the new output into the README. Everything else keeps its bytes.
+namespace redtape.update
+
+/// Output that cannot stand in the README.
+@derive(Eq, Show)
+pub struct Unsafe {
+    line: u64
+    why: str
+}
+
+/// The README with the printed lines in place of the outdated ones, and with a `<picture>` for
+/// every image it does not show yet.
+pub fn apply(text: str, readme: redtape.readme.Readme, results: Vec<redtape.check.Result>) -> str fails { Unsafe } {
+    let out = ""
+    let done = 0u64
+    let next = 0u64
+    // What the next check has to find for each command.
+    let want: Vec<Vec<str>> = []
+    for b in readme.blocks {
+        // The fence line ends like the lines of its block should.
+        let eol = if b.commands[0].from >= 2 && text.byte(b.commands[0].from - 2) == '\r' { "\r\n" } else { "\n" }
+        for c in b.commands {
+            let r = results[next]
+            next += 1
+            let .Outdated { changes } = r.verdict else {
+                want.push([l.clone() for l in c.expected])
+                continue
+            }
+            out.push(text[done..c.from])
+            want.push(push_output(mut out, text[c.from..c.to], c, changes, b.indent, eol))
+            done = c.to
+        }
+        if !b.options.image.is_empty() && !text.contains("${b.options.image}-light.svg") {
+            out.push(text[done..b.end])
+            done = b.end
+            if !out.ends_with("\n") { out.push(eol) }
+            push_picture(mut out, b, eol)
+        }
+    }
+    out.push(text[done..text.len()])
+    verify(out, readme, want)?
+    out
+}
+
+/// The lines that stay keep their bytes, also the spaces at their end and the empty lines
+/// before the next command. Returns the new lines without the indentation.
+priv fn push_output(mut out: str, old: view str, c: redtape.readme.Command, changes: Vec<redtape.compare.Change>, indent: str, eol: str) -> Vec<str> {
+    let raw: Vec<str> = []
+    let at = 0u64
+    while at < old.len() {
+        let end = std.num.min((old.find_from("\n", at) ?? old.len()) + 1, old.len())
+        raw.push(old[at..end].clone())
+        at = end
+    }
+    let now: Vec<str> = []
+    let i = 0u64
+    for change in changes {
+        match change {
+            .Same { .. } => { out.push(raw[i]); now.push(c.expected[i].clone()); i += 1 },
+            .Missing { .. } => i += 1,
+            .Added { text } => {
+                if !text.is_empty() { out.push("$indent$text") }
+                out.push(eol)
+                now.push(text.clone())
+            },
+        }
+    }
+    // What is left over are empty lines, which do not count as output.
+    while i < raw.len() { out.push(raw[i]); now.push(c.expected[i].clone()); i += 1 }
+    now
+}
+
+priv fn push_picture(mut out: str, b: redtape.readme.Block, eol: str) {
+    let path = b.options.image
+    let alt = redtape.svg.title([c.text.clone() for c in b.commands])
+    for line in ["", "<picture>", "  <source media=\"(prefers-color-scheme: dark)\" srcset=\"$path-dark.svg\">", "  <img alt=\"$alt\" src=\"$path-light.svg\">", "</picture>"] {
+        if !line.is_empty() { out.push("${b.indent}$line") }
+        out.push(eol)
+    }
+}
+
+/// Reads the new README the way the next check will. Output can look like a fence or like a
+/// command, and a command it smuggled in would run next time.
+priv fn verify(text: str, readme: redtape.readme.Readme, want: Vec<Vec<str>>) fails { Unsafe } {
+    let parsed = try redtape.readme.parse(text)
+    let .Ok(new) = parsed else { fail Unsafe { line: 1, why: "the output would break a code block" } }
+    let found: Vec<redtape.readme.Command> = []
+    for b in new.blocks { for c in b.commands { found.push(c.clone()) } }
+    let i = 0u64
+    for b in readme.blocks {
+        for c in b.commands {
+            if i >= found.len() || found[i].text != c.text || found[i].expected != want[i] {
+                fail Unsafe { line: c.line, why: "a line of the output starts with '$$ ' or closes the code block, so the README cannot show it" }
+            }
+            i += 1
+        }
+    }
+    if found.len() != i || new.blocks.len() != readme.blocks.len() || new.unmarked.len() != readme.unmarked.len() {
+        fail Unsafe { line: 1, why: "the output would change which commands the README has" }
+    }
+}
