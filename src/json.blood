@@ -1,0 +1,127 @@
+/// The report and the progress lines for other programs. `docs/json.md` describes both; a
+/// change that breaks a reader raises `FORMAT`.
+namespace redtape.json
+
+const FORMAT: u64 = 1
+
+/// One line of a difference. `line` is the line of the README, for lines only the README has.
+@derive(std.Json)
+pub struct Change {
+    kind: str
+    line: Option<u64>
+    text: str
+}
+
+@derive(std.Json)
+pub struct Command {
+    line: u64
+    command: str
+    status: str
+    /// Why the status is `failed`.
+    reason: Option<str>
+    changes: Vec<Change>
+    output: Vec<str>
+}
+
+@derive(std.Json)
+pub struct Unmarked {
+    line: u64
+    command: str
+}
+
+@derive(std.Json)
+pub struct Report {
+    tool: str
+    version: str
+    format: u64
+    file: str
+    total: u64
+    current: u64
+    outdated: u64
+    failed: u64
+    commands: Vec<Command>
+    unmarked: Vec<Unmarked>
+}
+
+/// The report of `redtape check` as one JSON document.
+pub fn report(file: str, readme: redtape.readme.Readme, results: Vec<redtape.check.Result>) -> str {
+    let commands = [command(r) for r in results]
+    let out = Report {
+        tool: "redtape",
+        version: redtape.VERSION,
+        format: FORMAT,
+        file: file.clone(),
+        total: commands.len(),
+        current: commands.filter({ c => c.status == "current" }).len(),
+        outdated: commands.filter({ c => c.status == "outdated" }).len(),
+        failed: commands.filter({ c => c.status == "failed" }).len(),
+        commands: commands.clone(),
+        unmarked: [Unmarked { line: u.line, command: u.text.clone() } for u in readme.unmarked],
+    }
+    let text = std.json.encode(out)
+    "${std.json.format_pretty(text) ?? text}\n"
+}
+
+priv fn command(r: redtape.check.Result) -> Command {
+    let out = Command {
+        line: r.line,
+        command: r.text.clone(),
+        status: "current",
+        reason: redtape.check.reason(r),
+        changes: [],
+        output: [row.text() for row in r.rows],
+    }
+    match r.verdict {
+        .Current => {},
+        .Outdated { changes } => {
+            out.status = "outdated"
+            for c in changes {
+                out.changes.push(match c {
+                    .Same { text } => Change { kind: "same", line: .None, text: text.clone() },
+                    .Missing { line, text } => Change { kind: "readme", line: .Some(r.line + 1 + line), text: text.clone() },
+                    .Added { text } => Change { kind: "printed", line: .None, text: text.clone() },
+                })
+            }
+        },
+        .WrongEnd { .. } | .NotStarted { .. } | .TooLong => out.status = "failed",
+    }
+    out
+}
+
+/// What a progress line reports.
+@derive(Copy, Eq)
+pub enum Event { Started, Step, Finished }
+
+@derive(std.Json)
+priv struct Progress {
+    event: str
+    name: str
+    done: u64
+    total: u64
+    message: str
+}
+
+/// One progress line, with its line ending.
+pub fn progress(event: Event, done: u64, total: u64, message: str) -> str {
+    let word = match event { .Started => "started", .Step => "step", .Finished => "finished" }
+    "${std.json.encode(Progress { event: word, name: "check", done, total, message: message.clone() })}\n"
+}
+
+test "a progress line is one JSON object on one line" {
+    assert progress(.Step, 1, 3, "say \"hi\"\n") == "{\"event\":\"step\",\"name\":\"check\",\"done\":1,\"total\":3,\"message\":\"say \\\"hi\\\"\\n\"}\n"
+}
+
+test "the report counts and keeps README lines" {
+    let readme = redtape.readme.parse("<!-- redtape -->\n```\n$$ a\nold\n$$ b\n```\n```\n$$ c\n```\n")?
+    let row = redtape.run.Row { spans: [redtape.run.Span { text: "new", style: vt.Style.default() }] }
+    let results: Vec<redtape.check.Result> = [
+        redtape.check.Result { text: "a", line: 3, verdict: .Outdated { changes: redtape.compare.lines(["old"], ["new"], []) }, rows: [row], timeout_ms: 1_000 },
+        redtape.check.Result { text: "b", line: 5, verdict: .NotStarted { why: "gone" }, rows: [], timeout_ms: 1_000 },
+    ]
+    let r: Report = std.json.decode(report("R.md", readme, results))?
+    assert r.total == 2 && r.current == 0 && r.outdated == 1 && r.failed == 1
+    assert r.commands[0].changes[0].line == .Some(4) && r.commands[0].changes[0].kind == "readme"
+    assert r.commands[0].changes[1].kind == "printed" && r.commands[0].output == ["new"]
+    assert r.commands[1].reason == .Some("cannot be started: gone")
+    assert r.unmarked.len() == 1 && r.unmarked[0].line == 8
+}

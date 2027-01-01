@@ -24,7 +24,8 @@ pub struct Result {
 }
 
 /// Runs every marked command of `readme`. Programs are searched in `dirs` before `PATH`.
-pub fn all(readme: redtape.readme.Readme, dirs: Vec<str>) -> Vec<Result>
+/// `on_start` gets the number of finished commands and the text of the next one.
+pub fn all(readme: redtape.readme.Readme, dirs: Vec<str>, on_start: (u64, str) -> ()) -> Vec<Result>
     needs { std.sys.Env, std.sys.Fs, std.sys.Random, std.sys.Clock, pty.PtySys, std.os.Libc, std.sys.ProcSys }
     fails { std.sys.IoError }
 {
@@ -36,6 +37,7 @@ pub fn all(readme: redtape.readme.Readme, dirs: Vec<str>) -> Vec<Result>
         for c in b.commands {
             let job = job_of(c, b.options, folder.path.clone(), env.clone())
             let result = Result { text: mask.text(c.text), line: c.line, verdict: .Current, rows: [], timeout_ms: b.options.timeout_ms }
+            on_start(out.len(), result.text)
             let ran = try redtape.run.run(job)
             match move ran {
                 .Ok(o) => {
@@ -99,9 +101,10 @@ pub fn report(file: str, results: Vec<Result>) -> str {
         match r.verdict {
             .Current => {},
             .Outdated { changes } => { s.push("outdated  $at"); push_changes(mut s, r, changes) },
-            .WrongEnd { end, want } => { s.push("failed    $at"); s.push("${PAD}${end_text(end, r.timeout_ms)}${if end is .Exit(_) { ", the README expects exit code $want" } else { "" }}\n"); push_tail(mut s, r.rows) },
-            .NotStarted { why } => s.push("failed    $at${PAD}cannot be started: $why\n"),
-            .TooLong => s.push("failed    $at${PAD}the output has more than 1000 lines\n"),
+            .WrongEnd { .. } | .NotStarted { .. } | .TooLong => {
+                s.push("failed    $at${PAD}${reason(r) ?? ""}\n")
+                if r.verdict is .WrongEnd { .. } { push_tail(mut s, r.rows) }
+            },
         }
     }
     s.push(match (results.len(), bad) {
@@ -111,6 +114,16 @@ pub fn report(file: str, results: Vec<Result>) -> str {
         (n, b) => "\n$b of $n ${if n == 1 { "command does" } else { "commands do" }} not match the README.\n",
     })
     s
+}
+
+/// Why a command failed, for those that did.
+pub fn reason(r: Result) -> Option<str> {
+    match r.verdict {
+        .Current | .Outdated { .. } => .None,
+        .WrongEnd { end, want } => .Some("${end_text(end, r.timeout_ms)}${if end is .Exit(_) { ", the README expects exit code $want" } else { "" }}"),
+        .NotStarted { why } => .Some("cannot be started: $why"),
+        .TooLong => .Some("the output has more than 1000 lines"),
+    }
 }
 
 /// Lines up details below the command.
