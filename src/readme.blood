@@ -70,7 +70,8 @@ priv struct Line {
 
 priv fn lines_of(text: str) -> Vec<Line> {
     let out: Vec<Line> = []
-    let at = 0u64
+    // Some editors put an invisible sign in front of the file.
+    let at: u64 = if text.starts_with("\u{feff}") { 3 } else { 0 }
     while at < text.len() {
         let end = text.find_from("\n", at) ?? text.len()
         let next = std.num.min(end + 1, text.len())
@@ -85,9 +86,33 @@ priv fn lines_of(text: str) -> Vec<Line> {
 @derive(Copy)
 priv struct Fence {
     indent: u64
+    /// The indentation in columns; a tab reaches the next multiple of four.
+    column: u64
     sign: u8
     len: u64
     bare: bool
+}
+
+/// The column of the byte `at` of `line`.
+priv fn column_of(line: str, at: u64) -> u64 {
+    let n = 0u64
+    for i in 0..at { n = if line.byte(i) == '\t' { n - n % 4 + 4 } else { n + 1 } }
+    n
+}
+
+priv fn indent_of(line: str) -> u64 { std.text.skip_bytes(line, 0) { b => b == ' ' || b == '\t' } }
+
+/// Where the text of a list item starts on `line`, such as 2 for `- text`. `.None` for other lines.
+priv fn item_of(line: str) -> Option<u64> {
+    let from = indent_of(line)
+    let sign = std.text.skip_bytes(line, from) { b => b >= '0' && b <= '9' }
+    if sign >= line.len() { return .None }
+    let b = line.byte(sign)
+    if !(if sign == from { b == '-' || b == '*' || b == '+' } else { b == '.' || b == ')' }) { return .None }
+    let text = std.text.skip_bytes(line, sign + 1) { b => b == ' ' || b == '\t' }
+    if text == sign + 1 && text < line.len() { return .None }
+    // More than four spaces are a code block inside the item.
+    .Some(if text - sign > 5 || text == line.len() { sign + 2 } else { text })
 }
 
 priv fn fence_of(line: str) -> Option<Fence> {
@@ -100,20 +125,43 @@ priv fn fence_of(line: str) -> Option<Fence> {
     let info: view str = line[end..line.len()]
     // `` ```a``` `` on one line is inline code.
     if sign == '`' && info.contains("`") { return .None }
-    .Some(Fence { indent, sign, len: end - indent, bare: info.trim().is_empty() })
+    .Some(Fence { indent, column: column_of(line, indent), sign, len: end - indent, bare: info.trim().is_empty() })
 }
 
 priv fn closes(open: Fence, line: str) -> bool {
-    if fence_of(line) is .Some(f) { f.bare && f.sign == open.sign && f.len >= open.len } else { false }
+    if fence_of(line) is .Some(f) { f.bare && f.sign == open.sign && f.len >= open.len && f.column <= open.column + 3 } else { false }
 }
 
-/// The text inside `<!-- redtape ... -->`, or `.None` when the line is something else.
-priv fn mark_of(line: str) -> Option<str> {
-    let t = line.trim()
-    if !t.starts_with("<!--") || !t.ends_with("-->") || t.len() < 7 { return .None }
-    let inner = t[4..t.len() - 3].trim()
-    if inner == "redtape" { return .Some("") }
-    if inner.starts_with("redtape ") { .Some(inner[8..inner.len()].clone()) } else { .None }
+/// The text inside `<!-- redtape ... -->`, or `.None` when the line `at` is something else. A mark
+/// that is not alone on one line is an error: skipped, it would look like a check that passes.
+priv fn mark_of(lines: Vec<Line>, at: u64) -> Option<str> fails { BadMark } {
+    let t = lines[at].text.trim()
+    if t == "<!--" && at + 1 < lines.len() {
+        let next = lines[at + 1].text.trim()
+        if next == "redtape" || next.starts_with("redtape ") { fail BadMark { line: at + 1, why: "the mark must stand on one line" } }
+    }
+    let .Some(body) = mark_start(t) else {
+        // In backticks it is text that readers see.
+        let parts: Vec<str> = [p.clone() for p in t.split("`")]
+        for i in 0..parts.len() {
+            if i % 2 == 1 { continue }
+            let p = parts[i]
+            let from = p.find("<!--") ?? p.len()
+            if mark_start(p[from..p.len()].clone()).is_some() {
+                fail BadMark { line: at + 1, why: "the mark needs a line of its own, directly above the code block" }
+            }
+        }
+        return .None
+    }
+    if (t.find_from("-->", 4) ?? 0) + 3 != t.len() { fail BadMark { line: at + 1, why: "the mark must end with --> on its line, with nothing behind it" } }
+    if body == "redtape" { .Some("") } else { .Some(body[8..body.len()].clone()) }
+}
+
+/// The text of the comment `t` starts with, up to its end or the end of the line, if it is a mark.
+priv fn mark_start(t: str) -> Option<str> {
+    if !t.starts_with("<!--") { return .None }
+    let body = t[4..t.find_from("-->", 4) ?? t.len()].trim()
+    if body == "redtape" || body.starts_with("redtape ") { .Some(body) } else { .None }
 }
 
 /// `30s`, `500ms` or `2m` in milliseconds.
@@ -224,12 +272,28 @@ pub fn parse(text: str) -> Readme fails { BadMark } {
     let lines = lines_of(text)
     let out = Readme { blocks: [], unmarked: [] }
     let mark: Option<str> = .None
+    // The column where the text of the current list item starts. Four more make a line code.
+    let inside = 0u64
+    let after_empty = false
     let i = 0u64
     while i < lines.len() {
-        let found = fence_of(lines[i].text)
+        let line = lines[i].text
+        let empty = line.trim().is_empty()
+        let column = column_of(line, indent_of(line))
+        let code = !empty && column >= inside + 4
+        let item: Option<u64> = if code { .None } else { item_of(line) }
+        let found: Option<Fence> = if code { .None } else { fence_of(line) }
+        if item is .Some(start) {
+            inside = column_of(line, std.num.min(start, line.len()))
+            // The fence can follow the sign of the item.
+            if start < line.len() && fence_of(line[start..line.len()].clone()) is .Some(f) { found = .Some(Fence { indent: start, column: inside, sign: f.sign, len: f.len, bare: f.bare }) }
+        } else if column < inside && !empty && (after_empty || found.is_some()) {
+            inside = column
+        }
+        after_empty = empty
+        if mark.is_some() && (found.is_none() || item.is_some()) { fail BadMark { line: i, why: "the mark must stand directly above a code block" } }
         let .Some(open) = found else {
-            if mark.is_some() { fail BadMark { line: i, why: "the mark must stand directly above a code block" } }
-            mark = mark_of(lines[i].text)
+            if !code { mark = mark_of(lines, i)? }
             i += 1
             continue
         }
@@ -239,7 +303,7 @@ pub fn parse(text: str) -> Readme fails { BadMark } {
         if mark is .Some(m) {
             if end == lines.len() { fail BadMark { line: first, why: "the code block is never closed" } }
             let o = options(m, i)?
-            if !o.image.is_empty() && out.blocks.any({ b => b.options.image == o.image }) { fail BadMark { line: i, why: "another block already draws ${o.image}" } }
+            if !o.image.is_empty() && out.blocks.any({ b => std.text.ascii_lower_str(b.options.image) == std.text.ascii_lower_str(o.image) }) { fail BadMark { line: i, why: "another block already draws ${o.image}" } }
             out.blocks.push(block_of(lines, first, end, open.indent, move o)?)
         } else {
             for k in first..end {

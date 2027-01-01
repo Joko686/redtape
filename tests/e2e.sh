@@ -173,6 +173,19 @@ has "list writes control characters out" 'echo evil\u{d}\u{1b}[2Kharmless'
 check "a command with control characters" 1 "$(native "$work/hidden.md")"
 if grep -q $'\033' <<< "$got"; then fail "the report obeys the README"; else pass "no control character reaches the terminal"; fi
 
+for n in 1000 1001; do printf '<!-- redtape -->\n```console\n$ fixture lines %s\n...\n```\n' $n > "$work/$n.md"; done
+check "1000 lines are not too many" 0 "$(native "$work/1000.md")"
+check "1001 lines are" 1 "$(native "$work/1001.md")"
+
+if command -v cygpath > /dev/null; then
+  printf '@echo from a script\r\n' > "$work/out/shim.cmd"
+  printf '<!-- redtape -->\n```console\n$ shim\n```\n' > "$work/shim.md"
+  got=$("$build/redtape" check "$(native "$work/shim.md")" --path "$out" 2>&1)
+  has "a script on Windows needs a shell" "shim.cmd is a script, add shell=cmd to the mark"
+  sed -i 's/redtape/redtape shell=cmd/; s/^```$/from a script\n```/' "$work/shim.md"
+  if got=$("$build/redtape" check "$(native "$work/shim.md")" --path "$out" 2>&1); then pass "and runs with it"; else fail "the script with a shell"; echo "$got"; fi
+fi
+
 # The folder of the run has other names, here the one of the shell.
 printf '<!-- redtape shell=sh -->\n```console\n$ pwd\n.\n```\n' > "$work/pwd.md"
 check "the folder of the run as a shell names it" 0 "$(native "$work/pwd.md")"

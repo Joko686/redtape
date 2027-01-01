@@ -21,7 +21,7 @@ priv struct Pair { shown: u64, printed: u64 }
 
 /// The comparison of `shown`, the README, with `printed`. Empty lines at the end do not count.
 pub fn lines(shown: Vec<str>, printed: Vec<str>, ignore: [redtape.readme.Vary]) -> Vec<Change> {
-    let a = [redtape.vary.hide(std.text.trim_end(l.replace("\t", "        ")), ignore) for l in shown]
+    let a = [redtape.vary.hide(std.text.trim_end(tabs(l)), ignore) for l in shown]
     let b = [redtape.vary.hide(std.text.trim_end(l), ignore) for l in printed]
     while !a.is_empty() && a[a.len() - 1].is_empty() { let _ = a.pop() ?? "" }
     while !b.is_empty() && b[b.len() - 1].is_empty() { let _ = b.pop() ?? "" }
@@ -38,6 +38,17 @@ pub fn lines(shown: Vec<str>, printed: Vec<str>, ignore: [redtape.readme.Vary]) 
         if i < a.len() && j < b.len() { out.push(Change.Same { text: printed[j].clone() }) }
         i += 1
         j += 1
+    }
+    out
+}
+
+/// `line` the way a terminal shows its tabs: each reaches the next multiple of eight columns.
+priv fn tabs(line: str) -> str {
+    let parts: Vec<str> = [p.clone() for p in line.split("\t")]
+    let out = parts[0].clone()
+    for i in 1..parts.len() {
+        out.push(std.text.repeat(" ", 8 - std.text.str_width(out) % 8))
+        out.push(parts[i])
     }
     out
 }
@@ -106,7 +117,7 @@ priv fn common(a: Vec<str>, b: Vec<str>) -> Vec<Pair> {
 test "equal output, with spaces and empty lines at the end" {
     assert is_same(lines(["a", "b"], ["a  ", "b", "", ""], []))
     assert is_same(lines([], [""], []))
-    assert is_same(lines(["a\tb"], ["a        b"], []))
+    assert is_same(lines(["a\tb", "\tü\tc", "12345678\td"], ["a       b", "        ü       c", "12345678        d"], []))
 }
 
 test "a changed line is missing at its place and added" {

@@ -61,7 +61,7 @@ pub fn all(file: str, readme: redtape.readme.Readme, dirs: Vec<str>, on_start: (
                     result.verdict = judge(mask.lines(c.expected), b.options, o)
                     result.rows = o.rows
                 },
-                .Err(e) => result.verdict = .NotStarted { why: if e.kind is .NotFound { "there is no such program" } else { "${e.kind}" } },
+                .Err(e) => result.verdict = .NotStarted { why: why_not(job.program, env, e.kind) },
             }
             out.push(move result)
         }
@@ -69,6 +69,23 @@ pub fn all(file: str, readme: redtape.readme.Readme, dirs: Vec<str>, on_start: (
         if !redtape.folder.remove(move folder) { fail std.sys.IoError { kind: .NotEmpty, path } }
     }
     out
+}
+
+/// Why `program` did not start. npm and others are scripts on Windows, which only a shell runs.
+priv fn why_not(program: str, env: Vec<(str, str)>, kind: std.sys.IoKind) -> str needs { std.sys.Fs } {
+    if std.os.target() is .Windows {
+        for e in env {
+            if e.0 != "PATH" { continue }
+            for dir in e.1.split(";") {
+                for end in ["", ".cmd", ".bat"] {
+                    let name = std.text.ascii_lower_str("$program$end")
+                    if dir.is_empty() || !(name.ends_with(".cmd") || name.ends_with(".bat")) { continue }
+                    if std.sys.Fs.exists(std.path.join(dir, name)) ?? false { return "$name is a script, add shell=cmd to the mark" }
+                }
+            }
+        }
+    }
+    if kind is .NotFound { "there is no such program" } else { "$kind" }
 }
 
 /// A shell gets the line as it is; without one the split words are used.

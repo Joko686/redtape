@@ -120,6 +120,8 @@ marked commands of a README you did not write, `redtape list` shows them without
 - Output is compared as text. A change of colour alone is not reported, but the image changes with it.
 - Commands that wait for input are not supported. Full-screen programs show their last screen.
 - A command is one line; a backslash at its end does not continue it.
+- On Windows npm and similar programs are `.cmd` scripts. They need `shell=cmd`, and the same block then
+  does not run on Linux and macOS.
 - The output of one command may have up to 1000 lines.
 - An animated image shows how a command is typed and then its whole output. It does not replay the
   timing of the real run.

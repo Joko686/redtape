@@ -60,17 +60,35 @@ pub fn apply(text: str, readme: redtape.readme.Readme, results: Vec<redtape.chec
             want.push(push_output(mut out, text[c.from..c.to], c, changes, b.indent, eol))
             done = c.to
         }
-        if !b.options.image.is_empty() && !text.contains("${b.options.image}-light.svg") {
+        if !b.options.image.is_empty() && !shows(text, "${b.options.image}-light.svg") {
             out.push(text[done..b.end])
             done = b.end
             if !out.ends_with("\n") { out.push(eol) }
             push_picture(mut out, b, eol)
+            // Without an empty line the text below would belong to the HTML.
+            let below = text[b.end..text.find_from("\n", b.end) ?? text.len()].trim()
+            if !below.is_empty() { out.push(eol) }
         }
     }
     out.push(text[done..text.len()])
     verify(out, readme, want)?
     out
 }
+
+/// Whether the README shows the image `name`: by this path, or by an address that ends with it.
+priv fn shows(text: str, name: str) -> bool {
+    let at = 0u64
+    loop {
+        let i = text.find_from(name, at) ?? return false
+        let from = i
+        while from > 0 && !ends_address(text.byte(from - 1)) { from -= 1 }
+        let before = text[from..i].clone()
+        if before.is_empty() || before == "./" || before == "/" || (before.contains("://") && before.ends_with("/")) { return true }
+        at = i + 1
+    }
+}
+
+priv fn ends_address(b: u8) -> bool { b <= ' ' || b == '"' || b == '\'' || b == '(' || b == '<' || b == '=' || b == ',' }
 
 /// The lines that stay keep their bytes, also the spaces at their end and the empty lines
 /// before the next command. Returns the new lines without the indentation.

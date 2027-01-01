@@ -19,7 +19,8 @@ mytool 2.0.0
 - A line that starts with `$ ` is a command. The lines after it, up to the next `$ ` or the
   end of the block, are its expected output.
 - A block without the mark is never run, whatever language it names.
-- A mark that is not directly followed by a fenced block is an error, not a silent skip.
+- A mark that is not directly followed by a fenced block is an error, not a silent skip. The same
+  holds for a mark that shares its line with other text or goes over two lines.
 
 Options go into the mark:
 

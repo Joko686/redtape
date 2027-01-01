@@ -1,9 +1,12 @@
 /// Runs one command in a terminal of its own and returns what the screen shows.
 namespace redtape.run
 
-/// Rows of the terminal. High enough that the output of a README command never scrolls, so
-/// every line keeps its colours.
-const ROWS: u64 = 1_000
+/// How many lines a command may print.
+const LINES: u64 = 1_000
+
+/// Rows of the terminal. High enough that this output never scrolls, so every line keeps its
+/// colours. The line ending of the last line needs one more.
+const ROWS: u64 = LINES + 1
 
 /// How long output may still arrive after the command has ended.
 const DRAIN_MS: i64 = 60
@@ -93,7 +96,9 @@ pub fn run(job: Job, alive: () -> bool) -> Output needs { pty.PtySys, std.os.Lib
         .Signaled(n) => .Signal(n),
         .Unknown => .Unknown,
     }
-    Output { rows: rows_of(screen), end, cut: screen.scrollback_len() > 0 }
+    let rows = rows_of(screen)
+    let cut = screen.scrollback_len() > 0 || rows.len() > LINES
+    Output { rows, end, cut }
 }
 
 /// Whether the command itself has ended. On Linux and macOS it is only looked at, not reaped,
