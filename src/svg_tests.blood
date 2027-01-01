@@ -1,0 +1,76 @@
+/// Tests for `redtape.svg`.
+namespace redtape.svg
+
+priv fn span(text: str, style: vt.Style) -> redtape.run.Span { redtape.run.Span { text: text.clone(), style } }
+
+priv fn plain(text: str) -> redtape.run.Row { redtape.run.Row { spans: [span(text, vt.Style.default())] } }
+
+priv fn one(command: str, rows: Vec<redtape.run.Row>, width: u64) -> str {
+    draw([Shot { command: command.clone(), rows: [r.clone() for r in rows] }], .Light, width, false)
+}
+
+/// How often `part` is in `s`.
+priv fn times(s: str, part: str) -> u64 { s.split(part).len() - 1 }
+
+test "text is escaped and control characters are dropped" {
+    let s = one("echo '<&>'", [plain("</text><script>\u{1}\u{9b}\"")], 80)
+    assert s.contains("echo '&lt;&amp;&gt;'") && s.contains("&lt;/text&gt;&lt;script&gt;&quot;<")
+    assert !s.contains("<script") && !s.contains("\u{1}") && !s.contains("\u{9b}")
+}
+
+test "the same input gives the same bytes" {
+    for animate in [false, true] {
+        let shots: Vec<Shot> = [Shot { command: "a", rows: [plain("b")] }, Shot { command: "c", rows: [plain("d")] }]
+        assert draw(shots, .Dark, 80, animate) == draw(shots, .Dark, 80, animate)
+    }
+}
+
+test "pieces in one style become one element" {
+    let bold = vt.Style { attrs: vt.ATTR_BOLD, ..vt.Style.default() }
+    let row = redtape.run.Row { spans: [span("ab", bold), span("cd", bold), span("ef", vt.Style.default())] }
+    let s = one("x", [row], 80)
+    assert s.contains("textLength=\"33.6\">abcd</text>") && s.contains(">ef</text>")
+    assert times(s, "font-weight:600") == 1
+}
+
+test "a wide character takes two columns" {
+    let s = one("x", [plain("\u{65e5}a")], 80)
+    assert s.contains("x=\"18\" y=\"57\">\u{65e5}</text>") && s.contains("x=\"34.8\" y=\"57\">a</text>")
+}
+
+test "long lines are wrapped and the image is as wide as its longest line" {
+    let long = std.text.repeat("m", 100)
+    let s = one("x", [plain(long)], 60)
+    assert s.contains("width=\"540\" height=\"104\"")
+    assert s.contains(">${std.text.repeat("m", 60)}</text>") && s.contains(">${std.text.repeat("m", 40)}</text>")
+}
+
+test "reverse swaps text and background" {
+    let s = one("x", [redtape.run.Row { spans: [span("r", vt.Style { attrs: vt.ATTR_REVERSE, ..vt.Style.default() })] }], 80)
+    assert s.contains("<path fill=\"#1f2328\" d=\"M18 40h8.4v24h-8.4z\"/>") && s.contains("{fill:#ffffff}")
+}
+
+test "a hidden text is not in the file" {
+    let s = one("x", [redtape.run.Row { spans: [span("geheim", vt.Style { attrs: vt.ATTR_HIDDEN, ..vt.Style.default() })] }], 80)
+    assert !s.contains("geheim")
+}
+
+test "boxes are shapes and not text" {
+    let s = one("x", [plain("\u{2500}\u{2500}\u{2500}")], 80)
+    assert !s.contains("\u{2500}") && s.contains("H43.2")
+}
+
+test "only the animated image moves, and only for readers who want it" {
+    let shots: Vec<Shot> = [Shot { command: "ab", rows: [plain("c")] }]
+    assert !draw(shots, .Light, 80, false).contains("animation")
+    let s = draw(shots, .Light, 80, true)
+    assert s.contains("@media (prefers-reduced-motion:no-preference)") && s.contains("steps(2)")
+    assert !s[0..s.find("@media") ?? 0].contains("animation:")
+}
+
+test "every output gives a balanced file with one class per style" (seed: u64, mut random: std.Tape) {
+    let text = random.utf8(60)
+    let style = vt.Style { fg: vt.Color.Indexed(random.pick(256).to_u8()).to_packed(), bg: vt.Color.Indexed(random.pick(256).to_u8()).to_packed(), ..vt.Style.default() }
+    let s = draw([Shot { command: text.clone(), rows: [redtape.run.Row { spans: [span(text, style)] }] }], .Dark, 40, true)
+    assert times(s, "<text") == times(s, "</text>") && times(s, "<g ") == times(s, "</g>") && times(s, ".c3{") == 0
+}

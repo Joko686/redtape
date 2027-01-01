@@ -87,6 +87,33 @@ priv fn judge(expected: Vec<str>, o: redtape.readme.Options, got: redtape.run.Ou
     if redtape.compare.is_same(changes) { .Current } else { .Outdated { changes } }
 }
 
+/// The images of one block.
+pub struct Drawing {
+    /// The line of the block in the README.
+    line: u64
+    light: str
+    dark: str
+}
+
+/// Draws every block from the results of its run.
+pub fn drawings(readme: redtape.readme.Readme, results: Vec<Result>, animate: bool) -> Vec<Drawing> {
+    let out: Vec<Drawing> = []
+    let next = 0u64
+    for b in readme.blocks {
+        let shots: Vec<redtape.svg.Shot> = []
+        for r in results.slice(next, next + b.commands.len()) {
+            shots.push(redtape.svg.Shot { command: r.text.clone(), rows: r.rows.clone() })
+        }
+        next += b.commands.len()
+        out.push(Drawing {
+            line: b.line,
+            light: redtape.svg.draw(shots, .Light, b.options.width, animate),
+            dark: redtape.svg.draw(shots, .Dark, b.options.width, animate),
+        })
+    }
+    out
+}
+
 /// The report for people.
 pub fn report(file: str, results: Vec<Result>) -> str {
     let s = ""

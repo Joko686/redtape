@@ -1,0 +1,336 @@
+/// Draws commands and their output as an SVG image. The same input always gives the same bytes.
+namespace redtape.svg
+
+/// A command and what it printed.
+pub struct Shot {
+    command: str
+    rows: Vec<redtape.run.Row>
+}
+
+/// One character on the grid.
+priv struct Cell {
+    text: str
+    cols: u64
+    ink: u64
+}
+
+/// How a piece of text looks. Two pieces with the same CSS share a class.
+@derive(Eq)
+priv struct Ink {
+    css: str
+    back: Option<vt.Rgb>
+}
+
+/// A line of the image.
+priv struct Line {
+    cells: Vec<Cell>
+    /// Belongs to a command, so the animation types it.
+    typed: bool
+    /// The line starts with a prompt.
+    prompt: bool
+}
+
+/// Everything in tenths of a pixel: padding and where the text stands in its line.
+const PAD_X: i64 = 180
+const PAD_Y: i64 = 160
+const BASELINE: i64 = 170
+const MIN_COLS: u64 = 40
+
+/// Classes every image has.
+const TEXT: u64 = 0
+const PROMPT: u64 = 1
+
+const FONTS: str = "ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono','Liberation Mono',monospace"
+
+/// Times of the animation in milliseconds. They depend only on the text, never on the real run.
+const TYPE_MS: u64 = 55
+const TYPE_MAX_MS: u64 = 2_000
+const ENTER_MS: u64 = 350
+const LINE_MS: u64 = 60
+const LINES_MAX_MS: u64 = 1_500
+const NEXT_MS: u64 = 900
+const END_MS: u64 = 4_000
+
+/// Draws `shots` below each other. Lines longer than `width` columns are wrapped. With `animate`
+/// the commands are typed and their output follows; where nothing moves, the finished picture
+/// shows.
+pub fn draw(shots: Vec<Shot>, theme: redtape.colour.Theme, width: u64, animate: bool) -> str {
+    let base = theme.base()
+    let inks: Vec<Ink> = [Ink { css: "fill:${redtape.colour.css(base.text)}", back: .None }, Ink { css: "fill:${redtape.colour.css(base.prompt)}", back: .None }]
+    let lines = layout(shots, theme, width, mut inks)
+    let cols = MIN_COLS
+    for l in lines { cols = std.num.max(cols, used(l)) }
+    // Rounded up to whole pixels.
+    let w = (PAD_X * 2 + cols.to_i64() * redtape.shape.CELL_W + 9) / 10 * 10
+    let h = PAD_Y * 2 + lines.len().to_i64() * redtape.shape.CELL_H
+    let wide = redtape.shape.tenths(w)
+    let high = redtape.shape.tenths(h)
+    let panel = "<rect x=\"0.5\" y=\"0.5\" width=\"${redtape.shape.tenths(w - 10)}\" height=\"${redtape.shape.tenths(h - 10)}\" rx=\"7.5\""
+    let s = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"$wide\" height=\"$high\" viewBox=\"0 0 $wide $high\" role=\"img\" xml:space=\"preserve\">\n"
+    s.push("<title>${title(shots)}</title>\n<style>\ntext{font:14px $FONTS;white-space:pre}\npath{shape-rendering:crispEdges}\n")
+    for i in 0u64..inks.len() { s.push(".c$i{${inks[i].css}}\n") }
+    if animate { push_motion(mut s, lines, w) }
+    s.push("</style>\n$panel fill=\"${redtape.colour.css(base.back)}\"/>\n")
+    for i in 0u64..lines.len() {
+        let l = lines[i]
+        let y = PAD_Y + i.to_i64() * redtape.shape.CELL_H
+        if animate { s.push("<g class=\"l$i\">") }
+        push_line(mut s, l, inks, y)
+        if animate { s.push("</g>") }
+        s.push("\n")
+        if animate && l.typed {
+            let x = PAD_X + prompt_cols(l).to_i64() * redtape.shape.CELL_W
+            s.push("<g class=\"t t$i\"><path fill=\"${redtape.colour.css(base.back)}\" d=\"${rect(x, y, w, redtape.shape.CELL_H)}\"/><path class=\"c$TEXT\" d=\"${rect(x, y + 30, redtape.shape.CELL_W, redtape.shape.CELL_H - 60)}\"/></g>\n")
+        }
+    }
+    s.push("$panel fill=\"none\" stroke=\"${redtape.colour.css(base.border)}\"/>\n</svg>\n")
+    s
+}
+
+priv fn rect(x: i64, y: i64, w: i64, h: i64) -> str {
+    let wide = redtape.shape.tenths(w)
+    "M${redtape.shape.tenths(x)} ${redtape.shape.tenths(y)}h${wide}v${redtape.shape.tenths(h)}h-${wide}z"
+}
+
+priv fn prompt_cols(l: Line) -> u64 { if l.prompt { 2 } else { 0 } }
+
+/// Columns up to the last visible cell.
+priv fn used(l: Line) -> u64 {
+    let n = 0u64
+    for c in l.cells { n += c.cols }
+    n
+}
+
+/// Puts everything on the grid.
+priv fn layout(shots: Vec<Shot>, theme: redtape.colour.Theme, width: u64, mut inks: Vec<Ink>) -> Vec<Line> {
+    let out: Vec<Line> = []
+    for shot in shots {
+        let cells: Vec<Cell> = [Cell { text: "$$", cols: 1, ink: PROMPT }, Cell { text: " ", cols: 1, ink: TEXT }]
+        push_cells(mut cells, shot.command, TEXT)
+        wrap(mut out, cells, width, true)
+        for row in shot.rows {
+            let cells: Vec<Cell> = []
+            for span in row.spans {
+                let ink = ink_of(span.style, theme, mut inks)
+                let hidden = span.style.has_attr(vt.ATTR_HIDDEN)
+                push_cells(mut cells, if hidden { std.text.repeat(" ", std.text.str_width(span.text)) } else { span.text.clone() }, ink)
+            }
+            // Spaces at the end count only when they have a background.
+            while !cells.is_empty() && cells[cells.len() - 1].text == " " && inks[cells[cells.len() - 1].ink].back.is_none() { cells.truncate(cells.len() - 1) }
+            wrap(mut out, cells, width, false)
+        }
+    }
+    out
+}
+
+/// Splits text into what fills one or two columns each. Control characters are dropped, and so
+/// are characters that XML does not allow.
+priv fn push_cells(mut cells: Vec<Cell>, text: str, ink: u64) {
+    let at = 0u64
+    while at < text.len {
+        let next = std.text.next_grapheme(text, at)
+        let clean = ""
+        for c in std.text.chars(text[at..next]) {
+            let cp: u32 = c
+            if cp >= 0x20 && !(cp >= 0x7f && cp < 0xa0) && cp != 0xfffe && cp != 0xffff { clean.push_char(c) }
+        }
+        let cols = std.text.grapheme_width(clean)
+        if cols > 0 { cells.push(Cell { text: clean, cols, ink }) }
+        at = next
+    }
+}
+
+priv fn wrap(mut out: Vec<Line>, cells: Vec<Cell>, width: u64, typed: bool) {
+    let line = Line { cells: [], typed, prompt: typed }
+    let cols = 0u64
+    for c in cells {
+        if cols + c.cols > width && !line.cells.is_empty() {
+            out.push(move line)
+            line = Line { cells: [], typed, prompt: false }
+            cols = 0
+        }
+        cols += c.cols
+        line.cells.push(c.clone())
+    }
+    out.push(move line)
+}
+
+/// The class for a terminal style, added to `inks` when it is new.
+priv fn ink_of(style: vt.Style, theme: redtape.colour.Theme, mut inks: Vec<Ink>) -> u64 {
+    let base = theme.base()
+    let fore = theme.text_colour(style.fg())
+    let back = theme.back_colour(style.bg())
+    if style.has_attr(vt.ATTR_REVERSE) {
+        let behind = fore ?? base.text
+        fore = .Some(back ?? base.back)
+        back = .Some(behind)
+    }
+    let under = back ?? base.back
+    let colour = redtape.colour.readable(fore ?? base.text, under)
+    if style.has_attr(vt.ATTR_DIM) { colour = redtape.colour.readable(redtape.colour.mix(colour, under, 6), under) }
+    let css = "fill:${redtape.colour.css(colour)}"
+    if style.has_attr(vt.ATTR_BOLD) { css.push(";font-weight:600") }
+    if style.has_attr(vt.ATTR_ITALIC) { css.push(";font-style:italic") }
+    let deco = ""
+    if !(style.underline() is .None) { deco.push(" underline") }
+    if style.has_attr(vt.ATTR_STRIKE) { deco.push(" line-through") }
+    if style.has_attr(vt.ATTR_OVERLINE) { deco.push(" overline") }
+    if !deco.is_empty() { css.push(";text-decoration:${deco[1..]}") }
+    let ink = Ink { css, back }
+    for i in 0u64..inks.len() {
+        if inks[i] == ink { return i }
+    }
+    inks.push(move ink)
+    inks.len() - 1
+}
+
+/// What a cell needs to sit on the grid whatever the font.
+@derive(Copy, Eq)
+priv enum Kind {
+    /// Letters that every monospace font has in one width. A run of them is one element.
+    Plain
+    Shape(u32)
+    /// Wide or unusual characters. Each gets its own place.
+    Single
+}
+
+priv fn kind_of(c: Cell) -> Kind {
+    let first: u32 = 0
+    let count = 0u64
+    for ch in std.text.chars(c.text) {
+        if count == 0 { let cp: u32 = ch; first = cp }
+        count += 1
+    }
+    if count == 1 && redtape.shape.is_shape(first) { return .Shape(first) }
+    if c.cols == 1 && count == 1 && first < 0x500 { .Plain } else { .Single }
+}
+
+priv fn push_line(mut s: str, l: Line, inks: Vec<Ink>, y: i64) {
+    // Backgrounds first, in one piece even where the text above them is split.
+    let i = 0u64
+    let x = PAD_X
+    while i < l.cells.len() {
+        let back = inks[l.cells[i].ink].back
+        let start = x
+        while i < l.cells.len() && inks[l.cells[i].ink].back == back {
+            x += l.cells[i].cols.to_i64() * redtape.shape.CELL_W
+            i += 1
+        }
+        if back is .Some(c) { s.push("<path fill=\"${redtape.colour.css(c)}\" d=\"${rect(start, y, x - start, redtape.shape.CELL_H)}\"/>") }
+    }
+    i = 0
+    x = PAD_X
+    while i < l.cells.len() {
+        let c = l.cells[i]
+        let kind = kind_of(c)
+        let start = x
+        let text = ""
+        let first = i
+        while i < l.cells.len() && l.cells[i].ink == c.ink && kind_of(l.cells[i]) == kind {
+            text.push(l.cells[i].text)
+            x += l.cells[i].cols.to_i64() * redtape.shape.CELL_W
+            i += 1
+            if kind == Kind.Single { break }
+        }
+        match kind {
+            .Shape(cp) => push_shape(mut s, cp, c.ink, start, y, i - first),
+            .Plain => push_text(mut s, text, c.ink, start, y, i - first, inks),
+            .Single => s.push("<text class=\"c${c.ink}\" x=\"${redtape.shape.tenths(start)}\" y=\"${redtape.shape.tenths(y + BASELINE)}\">${escape(text)}</text>"),
+        }
+    }
+}
+
+priv fn push_shape(mut s: str, cp: u32, ink: u64, x: i64, y: i64, n: u64) {
+    let d = ""
+    if redtape.shape.joins(cp) {
+        redtape.shape.push(mut d, cp, x, y, n.to_i64() * redtape.shape.CELL_W)
+    } else {
+        for i in 0u64..n { redtape.shape.push(mut d, cp, x + i.to_i64() * redtape.shape.CELL_W, y, redtape.shape.CELL_W) }
+    }
+    let faint = redtape.shape.opacity(cp)
+    let extra = if faint < 100 { " opacity=\".$faint\"" } else { "" }
+    s.push("<path class=\"c$ink\"$extra d=\"$d\"/>")
+}
+
+/// A run of letters. `textLength` keeps it on the grid when the font is wider or narrower.
+/// Spaces around it are left out unless a line goes through them.
+priv fn push_text(mut s: str, text: str, ink: u64, x: i64, y: i64, n: u64, inks: Vec<Ink>) {
+    let from = 0u64
+    let to = text.len
+    if !inks[ink].css.contains("text-decoration") {
+        while from < to && text.byte(from) == ' ' { from += 1 }
+        while to > from && text.byte(to - 1) == ' ' { to -= 1 }
+    }
+    if from == to { return }
+    let cols = (n - from - (text.len - to)).to_i64()
+    let start = x + from.to_i64() * redtape.shape.CELL_W
+    s.push("<text class=\"c$ink\" x=\"${redtape.shape.tenths(start)}\" y=\"${redtape.shape.tenths(y + BASELINE)}\"")
+    if cols > 1 { s.push(" textLength=\"${redtape.shape.tenths(cols * redtape.shape.CELL_W)}\"") }
+    s.push(">${escape(text[from..to].clone())}</text>")
+}
+
+priv fn escape(s: str) -> str {
+    s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+}
+
+/// The commands, for screen readers.
+priv fn title(shots: Vec<Shot>) -> str {
+    let s = ""
+    for shot in shots {
+        if !s.is_empty() { s.push("; ") }
+        let cells: Vec<Cell> = []
+        push_cells(mut cells, shot.command, TEXT)
+        for c in cells { s.push(c.text) }
+    }
+    "Terminal: ${escape(s)}"
+}
+
+/// The moving part, in CSS. All parts share one duration, so the loop stays in step. Readers
+/// who asked their system for less motion get the finished picture.
+priv fn push_motion(mut s: str, lines: Vec<Line>, w: i64) {
+    let show: Vec<u64> = []
+    let typing: Vec<(u64, u64, u64)> = []
+    let now = 0u64
+    for i in 0u64..lines.len() {
+        let l = lines[i]
+        if l.typed {
+            if l.prompt && i > 0 { now += NEXT_MS }
+            show.push(now)
+            let n = used(l) - prompt_cols(l)
+            if l.prompt { now += ENTER_MS }
+            let took = std.num.min(n * TYPE_MS, TYPE_MAX_MS)
+            typing.push((i, now, now + took))
+            now += took
+            if !(i + 1 < lines.len() && lines[i + 1].typed && !lines[i + 1].prompt) { now += ENTER_MS }
+        } else {
+            let first = i
+            while !lines[first - 1].typed { first -= 1 }
+            let end = i
+            while end < lines.len() && !lines[end].typed { end += 1 }
+            show.push(now)
+            now += std.num.min(LINE_MS, LINES_MAX_MS / (end - first))
+        }
+    }
+    let total = now + END_MS
+    s.push(".t{transform:translateX(${redtape.shape.tenths(w)}px)}\n@media (prefers-reduced-motion:no-preference){\n")
+    for i in 0u64..show.len() {
+        let ms = show[i]
+        if ms == 0 { continue }
+        s.push(".l$i{animation:l$i ${total}ms step-end infinite}@keyframes l$i{0%{opacity:0}${percent(ms, total)},to{opacity:1}}\n")
+    }
+    for (i, from, to) in typing {
+        let n = used(lines[i]) - prompt_cols(lines[i])
+        let far = redtape.shape.tenths(w)
+        let end = redtape.shape.tenths(n.to_i64() * redtape.shape.CELL_W)
+        let before = if show[i] == 0 { "0%" } else { "0%{transform:translateX(${far}px);animation-timing-function:step-end}${percent(show[i], total)}" }
+        s.push(".t$i{animation:t$i ${total}ms linear infinite}@keyframes t$i{$before{transform:none;animation-timing-function:step-end}${percent(from, total)}{transform:none;animation-timing-function:steps($n)}${percent(to, total)}{transform:translateX(${end}px);animation-timing-function:step-end}${percent(to + ENTER_MS, total)},to{transform:translateX(${far}px)}}\n")
+    }
+    s.push("}\n")
+}
+
+/// `ms` of `total` in percent with three decimals.
+priv fn percent(ms: u64, total: u64) -> str {
+    let p = ms * 100_000 / total
+    let rest = "${p % 1_000}"
+    "${p / 1_000}.${std.text.repeat("0", 3 - rest.len)}$rest%"
+}
