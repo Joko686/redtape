@@ -99,21 +99,21 @@ priv fn judge(expected: Vec<str>, o: redtape.readme.Options, got: redtape.run.Ou
 }
 
 /// The report for people.
-pub fn report(file: str, results: Vec<Result>, images: Vec<redtape.images.File>) -> str {
+pub fn report(file: str, results: Vec<Result>, images: Vec<redtape.images.File>, colours: bool) -> str {
     let s = ""
     let bad = 0u64
     for r in results {
         let at = "$file:${r.line}  ${r.text}\n"
         if r.verdict is .Current {
-            s.push("ok        $at")
+            s.push("${ink("ok", GREEN, colours)}        $at")
             continue
         }
         bad += 1
         match r.verdict {
             .Current => {},
-            .Outdated { changes } => { s.push("outdated  $at"); push_changes(mut s, r, changes) },
+            .Outdated { changes } => { s.push("${ink("outdated", YELLOW, colours)}  $at"); push_changes(mut s, r, changes, colours) },
             .WrongEnd { .. } | .NotStarted { .. } | .TooLong => {
-                s.push("failed    $at${PAD}${reason(r) ?? ""}\n")
+                s.push("${ink("failed", RED, colours)}    $at${PAD}${reason(r) ?? ""}\n")
                 if r.verdict is .WrongEnd { .. } { push_tail(mut s, r.rows) }
             },
         }
@@ -122,13 +122,13 @@ pub fn report(file: str, results: Vec<Result>, images: Vec<redtape.images.File>)
     for i in images {
         if i.state is .Current { continue }
         stale += 1
-        s.push("outdated  $file:${i.line}  ${i.name}\n${PAD}${if i.state is .Missing { "the image does not exist" } else { "the image shows something else than the command prints" }}\n")
+        s.push("${ink("outdated", YELLOW, colours)}  $file:${i.line}  ${i.name}\n${PAD}${if i.state is .Missing { "the image does not exist" } else { "the image shows something else than the command prints" }}\n")
     }
     s.push(match (results.len(), bad) {
         (0, _) => "No command is marked. Put <!-- redtape --> above a code block to check it.\n",
         (1, 0) => "\nThe command matches the README.\n",
         (n, 0) => "\nAll $n commands match the README.\n",
-        (n, b) => "\n$b of $n ${if n == 1 { "command does" } else { "commands do" }} not match the README.\n",
+        (n, b) => "\n$b of $n ${if n == 1 { "command" } else { "commands" }} ${if b == 1 { "does" } else { "do" }} not match the README.\n",
     })
     if stale > 0 { s.push("${if stale == 1 { "1 image is" } else { "$stale images are" }} out of date.\n") }
     // With a failed command an update writes nothing.
@@ -159,11 +159,18 @@ priv fn end_text(end: redtape.run.End, timeout_ms: u64) -> str {
 }
 
 /// Changed lines with their line number in the README and one equal line around them.
-priv fn push_changes(mut s: str, r: Result, changes: Vec<redtape.compare.Change>) {
+const RED: str = "31"
+const GREEN: str = "32"
+const YELLOW: str = "33"
+
+/// `text` in a colour of the terminal, if the reader wants colours.
+priv fn ink(text: str, code: str, colours: bool) -> str { if colours { "\x1b[${code}m$text\x1b[0m" } else { text.clone() } }
+
+priv fn push_changes(mut s: str, r: Result, changes: Vec<redtape.compare.Change>, colours: bool) {
     for i in 0..changes.len() {
         match changes[i] {
-            .Missing { line, text } => s.push("${PAD}${pad_left(r.line + 1 + line)} - $text\n"),
-            .Added { text } => s.push("${PAD}     + $text\n"),
+            .Missing { line, text } => s.push("${PAD}${pad_left(r.line + 1 + line)} ${ink("- $text", RED, colours)}\n"),
+            .Added { text } => s.push("${PAD}     ${ink("+ $text", GREEN, colours)}\n"),
             .Same { text } => {
                 let near = (i > 0 && !(changes[i - 1] is .Same { .. })) || (i + 1 < changes.len() && !(changes[i + 1] is .Same { .. }))
                 if near { s.push("${PAD}       $text\n") }

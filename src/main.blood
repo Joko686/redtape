@@ -112,7 +112,7 @@ fn check(a: CheckArgs) -> u8
         let images = redtape.images.files(a.file, r, results)?
         let json = if a.json || !a.report.is_empty() { redtape.json.report(a.file, r, results, images) } else { "" }
         if !a.report.is_empty() { std.sys.write_text(a.report, json)? }
-        std.sys.Stdio.write_out(if a.json { json } else { redtape.check.report(a.file, results, images) })?
+        std.sys.Stdio.write_out(if a.json { json } else { redtape.check.report(a.file, results, images, std.sys.ColorMode.Auto.is_enabled(1)) })?
         if tell { say(redtape.json.progress(.Finished, total, total, a.file)) }
         if results.any({ x => !(x.verdict is .Current) }) || images.any({ i => !(i.state is .Current) }) { 1 } else { 0 }
     } catch {
@@ -130,7 +130,7 @@ fn update(a: UpdateArgs) -> u8
         let dirs = [std.path.resolve(d)? for d in a.path]
         let results = redtape.check.all(a.file, r, dirs, { _, _ => {} }, { => true })?
         let images = redtape.images.files(a.file, r, results)?
-        std.sys.Stdio.write_out(redtape.check.report(a.file, results, images))?
+        std.sys.Stdio.write_out(redtape.check.report(a.file, results, images, std.sys.ColorMode.Auto.is_enabled(1)))?
         if results.any({ x => redtape.check.reason(x).is_some() }) {
             std.sys.Stdio.eprintln("redtape: nothing was written, because a command failed")
             return 1
@@ -173,7 +173,7 @@ fn image(a: ImageArgs) -> u8
         let results = redtape.check.all(a.file, r, dirs, { _, _ => {} }, { => true })?
         let bad = results.filter({ x => redtape.check.reason(x).is_some() })
         if !bad.is_empty() {
-            std.sys.Stdio.write_out(redtape.check.report(a.file, bad, []))?
+            std.sys.Stdio.write_out(redtape.check.report(a.file, bad, [], std.sys.ColorMode.Auto.is_enabled(1)))?
             return 1
         }
         std.sys.Fs.make_dir_all(a.out)?
