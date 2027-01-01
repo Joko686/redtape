@@ -17,7 +17,7 @@ pass() { echo "ok   $1"; }
 fail() { echo "FAIL $1"; failed=1; }
 # check NAME WANTED_EXIT FILE: runs redtape check and keeps what it printed in $got.
 check() {
-  got=$("$build/redtape.exe" check "$3" --path "$build" 2>&1)
+  got=$("$build/redtape" check "$3" --path "$build" 2>&1)
   local code=$?
   if [ $code = "$2" ]; then pass "$1"; else fail "$1: exit code $code, expected $2"; echo "$got"; fi
   if [ -n "$(ls "$work/tmp")" ]; then fail "$1: left files behind: $(ls "$work/tmp")"; fi
