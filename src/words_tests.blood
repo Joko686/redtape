@@ -1,0 +1,36 @@
+namespace redtape.words
+
+test "plain words, extra spaces" {
+    assert split("  git   log --oneline ")? == ["git", "log", "--oneline"]
+    assert split("")?.is_empty()
+}
+
+test "quotes group words and may be empty" {
+    assert split("a 'b c' \"d e\" ''")? == ["a", "b c", "d e", ""]
+    assert split("--name=\"two words\"")? == ["--name=two words"]
+    assert split("\"say \\\"hi\\\"\"")? == ["say \"hi\""]
+}
+
+test "backslashes outside quotes stay, for Windows paths" {
+    assert split("C:\\tools\\x.exe -v")? == ["C:\\tools\\x.exe", "-v"]
+}
+
+test "text outside ASCII survives" {
+    assert split("echo 'grün 日本'")? == ["echo", "grün 日本"]
+}
+
+test "what only a shell can do is refused, unless it is quoted" {
+    for line in ["a | b", "a > b", "a && b", "echo $$HOME", "ls *.md", "echo \"$$HOME\""] {
+        assert (try split(line)) is .Err(.NeedsShell { .. })
+    }
+    assert split("grep '^a|b$$' x")? == ["grep", "^a|b$$", "x"]
+}
+
+test "an open quote is an error" {
+    assert (try split("echo 'oops")) is .Err(.OpenQuote)
+}
+
+test "a comment ends the line" {
+    assert split("make test # takes a minute | or two")? == ["make", "test"]
+    assert split("open page#top '#x'")? == ["open", "page#top", "#x"]
+}
