@@ -1,0 +1,41 @@
+/// The command line: reads arguments, calls the library and picks the exit code.
+namespace redtape
+
+/// Checks that the commands in a README still print what the README says.
+@derive(cli.Command)
+@cli.Command(name: "redtape", version: "0.1.0", about: "Checks that the commands in a README still print what the README says.")
+pub enum Args {
+    /// Run the marked commands and compare their output with the README.
+    Check(CheckArgs)
+}
+
+/// What `redtape check` takes.
+@derive(cli.Command)
+pub struct CheckArgs {
+    @cli.Command(positional: true, help: "The README to check", default: "README.md")
+    file: str,
+}
+
+/// Exit codes: 0 everything matches, 1 something is out of date, 2 redtape could not do its work.
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    try {
+        match cli.parse<Args>(std.os.args())? {
+            .Check(_) => {
+                std.sys.Stdio.eprintln("redtape: check is not built yet")
+                2
+            }
+        }
+    } catch {
+        u => cli.report(u),
+    }
+}
+
+test "check takes README.md when no file is named" {
+    let .Check(a) = cli.parse<Args>(["check"])?
+    assert a.file == "README.md"
+}
+
+test "check takes the file it is given" {
+    let .Check(a) = cli.parse<Args>(["check", "docs/usage.md"])?
+    assert a.file == "docs/usage.md"
+}
