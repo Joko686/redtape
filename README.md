@@ -10,7 +10,7 @@ you mark, compares what they print with what the README says, and points at the 
 is out of date.
 
 **In development.** There is no release yet. `redtape check`, `redtape update`,
-`redtape list` and `redtape image` work, a graphical interface does not exist yet. [docs/design.md](docs/design.md) describes what is being
+`redtape list`, `redtape image` and the [window](docs/window.md) work. [docs/design.md](docs/design.md) describes what is being
 built.
 
 Put a comment above a code block to have it checked:
@@ -48,14 +48,14 @@ With Blood 0.0.30 installed:
 
 ```sh
 blood test
-blood build -o redtape
+blood build redtape.main -o redtape
 ```
 
 The end-to-end tests run the built program on real READMEs (on Windows, add `.exe` to both names):
 
 ```sh
 mkdir -p build
-blood build -o build/redtape
+blood build redtape.main -o build/redtape
 blood build redtape.fixture.main -o build/fixture
 bash tests/e2e.sh
 ```
