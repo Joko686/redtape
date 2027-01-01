@@ -8,21 +8,41 @@ pub struct Shot {
 }
 
 /// One character on the grid.
-priv struct Cell {
+pub struct Cell {
     text: str
     cols: u64
     ink: u64
 }
 
-/// How a piece of text looks. Two pieces with the same CSS share a class.
-@derive(Eq)
-priv struct Ink {
-    css: str
-    back: Option<vt.Rgb>
+/// How a piece of text looks. Two pieces that look the same share a class.
+@derive(Copy, Eq)
+pub struct Ink {
+    colour: vt.Rgb
+    back: Option<vt.Rgb> = .None
+    bold: bool = false
+    italic: bool = false
+    under: bool = false
+    strike: bool = false
+    over: bool = false
+}
+
+priv fn Ink.has_line(i: Ink) -> bool { i.under || i.strike || i.over }
+
+priv fn Ink.css(i: Ink) -> str {
+    let css = "fill:${redtape.colour.css(i.colour)}"
+    if i.bold { css.push(";font-weight:600") }
+    if i.italic { css.push(";font-style:italic") }
+    if i.has_line() {
+        css.push(";text-decoration:")
+        if i.under { css.push("underline ") }
+        if i.strike { css.push("line-through ") }
+        if i.over { css.push("overline ") }
+    }
+    std.text.trim_end(css)
 }
 
 /// A line of the image.
-priv struct Line {
+pub struct Line {
     cells: Vec<Cell>
     /// Belongs to a command, so the animation types it.
     typed: bool
@@ -56,8 +76,7 @@ const END_MS: u64 = 4_000
 /// shows.
 pub fn draw(shots: Vec<Shot>, theme: redtape.colour.Theme, width: u64, animate: bool) -> str {
     let base = theme.base()
-    let inks: Vec<Ink> = [Ink { css: "fill:${redtape.colour.css(base.text)}", back: .None }, Ink { css: "fill:${redtape.colour.css(base.prompt)}", back: .None }]
-    let lines = layout(shots, theme, width, mut inks)
+    let (lines, inks) = layout(shots, theme, width)
     let cols = MIN_COLS
     for l in lines { cols = std.num.max(cols, used(l)) }
     // Rounded up to whole pixels.
@@ -68,7 +87,7 @@ pub fn draw(shots: Vec<Shot>, theme: redtape.colour.Theme, width: u64, animate: 
     let panel = "<rect x=\"0.5\" y=\"0.5\" width=\"${redtape.shape.tenths(w - 10)}\" height=\"${redtape.shape.tenths(h - 10)}\" rx=\"7.5\""
     let s = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"$wide\" height=\"$high\" viewBox=\"0 0 $wide $high\" role=\"img\" xml:space=\"preserve\">\n"
     s.push("<title>${title([shot.command.clone() for shot in shots])}</title>\n<style>\ntext{font:14px $FONTS;white-space:pre}\npath{shape-rendering:crispEdges}\n")
-    for i in 0u64..inks.len() { s.push(".c$i{${inks[i].css}}\n") }
+    for i in 0u64..inks.len() { s.push(".c$i{${inks[i].css()}}\n") }
     if animate { push_motion(mut s, lines, w) }
     s.push("</style>\n$panel fill=\"${redtape.colour.css(base.back)}\"/>\n")
     for i in 0u64..lines.len() {
@@ -101,8 +120,10 @@ priv fn used(l: Line) -> u64 {
     n
 }
 
-/// Puts everything on the grid.
-priv fn layout(shots: Vec<Shot>, theme: redtape.colour.Theme, width: u64, mut inks: Vec<Ink>) -> Vec<Line> {
+/// Puts everything on the grid. A cell names its look by its place in the second list.
+pub fn layout(shots: Vec<Shot>, theme: redtape.colour.Theme, width: u64) -> (Vec<Line>, Vec<Ink>) {
+    let base = theme.base()
+    let inks: Vec<Ink> = [Ink { colour: base.text }, Ink { colour: base.prompt }]
     let out: Vec<Line> = []
     for shot in shots {
         let cells: Vec<Cell> = [Cell { text: "$$", cols: 1, ink: PROMPT }, Cell { text: " ", cols: 1, ink: TEXT }]
@@ -120,7 +141,7 @@ priv fn layout(shots: Vec<Shot>, theme: redtape.colour.Theme, width: u64, mut in
             wrap(mut out, cells, width, false)
         }
     }
-    out
+    (move out, move inks)
 }
 
 /// Splits text into what fills one or two columns each. Control characters are dropped, and so
@@ -168,19 +189,19 @@ priv fn ink_of(style: vt.Style, theme: redtape.colour.Theme, mut inks: Vec<Ink>)
     let under = back ?? base.back
     let colour = redtape.colour.readable(fore ?? base.text, under)
     if style.has_attr(vt.ATTR_DIM) { colour = redtape.colour.readable(redtape.colour.mix(colour, under, 6), under) }
-    let css = "fill:${redtape.colour.css(colour)}"
-    if style.has_attr(vt.ATTR_BOLD) { css.push(";font-weight:600") }
-    if style.has_attr(vt.ATTR_ITALIC) { css.push(";font-style:italic") }
-    let deco = ""
-    if !(style.underline() is .None) { deco.push(" underline") }
-    if style.has_attr(vt.ATTR_STRIKE) { deco.push(" line-through") }
-    if style.has_attr(vt.ATTR_OVERLINE) { deco.push(" overline") }
-    if !deco.is_empty() { css.push(";text-decoration:${deco[1..]}") }
-    let ink = Ink { css, back }
+    let ink = Ink {
+        colour,
+        back,
+        bold: style.has_attr(vt.ATTR_BOLD),
+        italic: style.has_attr(vt.ATTR_ITALIC),
+        under: !(style.underline() is .None),
+        strike: style.has_attr(vt.ATTR_STRIKE),
+        over: style.has_attr(vt.ATTR_OVERLINE),
+    }
     for i in 0u64..inks.len() {
         if inks[i] == ink { return i }
     }
-    inks.push(move ink)
+    inks.push(ink)
     inks.len() - 1
 }
 
@@ -257,7 +278,7 @@ priv fn push_shape(mut s: str, cp: u32, ink: u64, x: i64, y: i64, n: u64) {
 priv fn push_text(mut s: str, text: str, ink: u64, x: i64, y: i64, n: u64, inks: Vec<Ink>) {
     let from = 0u64
     let to = text.len
-    if !inks[ink].css.contains("text-decoration") {
+    if !inks[ink].has_line() {
         while from < to && text.byte(from) == ' ' { from += 1 }
         while to > from && text.byte(to - 1) == ' ' { to -= 1 }
     }
