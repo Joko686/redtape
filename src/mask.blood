@@ -9,15 +9,24 @@ priv struct Rule {
     /// Only where no letter or digit is right before or after.
     whole: bool
     any_case: bool
+    what: What
 }
+
+@derive(Copy, Eq)
+priv enum What { Secret, Folder, Home, Name }
 
 /// What to hide on this computer.
 pub struct Mask {
     rules: Vec<Rule>
+    /// The name of the folder the commands run in, which no other folder has. Empty for none.
+    folder: str
 }
 
 /// Shown in place of a credential.
 const HIDDEN: str = "***"
+
+/// Shown in place of the user name.
+pub const NAME: str = "user"
 
 /// A variable whose name contains one of these holds a credential.
 const SECRET_NAMES: Vec<str> = [
@@ -39,28 +48,49 @@ pub fn from_env(folder: str) -> Mask needs { std.sys.Env } {
     for v in std.sys.Env.vars() {
         let name = std.text.ascii_upper_str(v.0)
         // A shorter value is too likely to be an ordinary word or number.
-        if v.1.len() >= 6 && SECRET_NAMES.any({ n => name.contains(n) }) { secrets.push(v.1.clone()) }
+        if SECRET_NAMES.any({ n => name.contains(n) }) {
+            // Output is masked line by line, and a value read from a file often ends with a line ending.
+            for line in v.1.split("\n") { if line.trim().len() >= 6 { secrets.push(line.trim()) } }
+        }
     }
     // A longer one first, in case it contains a shorter one.
     secrets.sort_by { a, b => b.len().cmp(a.len()) }
-    let rules = [Rule { find: s.clone(), show: HIDDEN, whole: false, any_case: false } for s in secrets]
-    push_path(mut rules, folder, ".")
+    let rules = [Rule { find: s.clone(), show: HIDDEN, whole: false, any_case: false, what: .Secret } for s in secrets]
+    push_path(mut rules, folder, ".", .Folder)
     for name in ["USERPROFILE", "HOME"] {
-        if std.sys.Env.var(name) is .Some(home) { push_path(mut rules, home, "~") }
+        if std.sys.Env.var(name) is .Some(home) { push_path(mut rules, home, "~", .Home) }
     }
     for name in ["USERNAME", "USER", "LOGNAME"] {
         if std.sys.Env.var(name) is .Some(user) {
             if user.len() >= 3 && !COMMON_NAMES.contains(std.text.ascii_lower_str(user)) {
-                rules.push(Rule { find: user.clone(), show: "user", whole: true, any_case: true })
+                rules.push(Rule { find: user.clone(), show: NAME, whole: true, any_case: true, what: .Name })
             }
         }
     }
-    Mask { rules }
+    Mask { rules, folder: std.path.file_name_in(std.path.host_flavor(), folder) ?? "" }
+}
+
+/// The mask for one command. A name the README already shows there is no secret, and hiding it
+/// would change an example such as `hello Ada` only for a user with that name.
+pub fn Mask.for_command(m: Mask, command: str, expected: Vec<str>) -> Mask {
+    let shown: Vec<str> = [command.clone()]
+    for l in expected { shown.push(l.clone()) }
+    let named = Mask { rules: m.rules.filter({ r => r.what == What.Name }), folder: "" }
+    if !shown.any({ l => named.text(l) != l }) { return m.clone() }
+    Mask { rules: m.rules.filter({ r => r.what != What.Name }), folder: m.folder.clone() }
+}
+
+/// Whether the user name was hidden in `rows`, which are not masked yet.
+pub fn Mask.hides_name(m: Mask, rows: Vec<redtape.run.Row>) -> bool {
+    let named = Mask { rules: m.rules.filter({ r => r.what == What.Name }), folder: "" }
+    // A home folder contains the name as well, but is shown as `~`.
+    let rest = Mask { rules: m.rules.filter({ r => r.what != What.Name }), folder: m.folder.clone() }
+    rows.any { r => { let t = rest.row(r).text(); named.text(t) != t } }
 }
 
 /// Adds `path` in every spelling a program may print: as it is, with slashes and, for a
 /// Windows drive, the way Git Bash writes it.
-priv fn push_path(mut rules: Vec<Rule>, path: str, show: str) {
+priv fn push_path(mut rules: Vec<Rule>, path: str, show: str, what: What) {
     let p = std.text.trim_bytes(path, { b => b == ' ' })
     while p.len() > 1 && (p.ends_with("/") || p.ends_with("\\")) { p = p[0..p.len() - 1].clone() }
     // Hiding `/` or `C:` would hit every path.
@@ -72,11 +102,12 @@ priv fn push_path(mut rules: Vec<Rule>, path: str, show: str) {
         forms.push("/${slashes[0..1]}${slashes[2..slashes.len()]}")
         forms.push(slashes)
     }
-    for f in forms { rules.push(Rule { find: f.clone(), show: show.clone(), whole: true, any_case: drive }) }
+    for f in forms { rules.push(Rule { find: f.clone(), show: show.clone(), whole: true, any_case: drive, what }) }
 }
 
 /// The length of what must be hidden at `at` and what to show for it, or `.None`.
 priv fn hit(m: Mask, s: str, at: u64) -> Option<(u64, str)> {
+    if run_folder(m, s, at) is .Some(len) { return .Some((len, ".")) }
     for r in m.rules {
         let end = at + r.find.len()
         if end > s.len() || !same(s, at, r.find, r.any_case) { continue }
@@ -93,6 +124,36 @@ priv fn hit(m: Mask, s: str, at: u64) -> Option<(u64, str)> {
     .None
 }
 
+/// The length of a path at `at` that leads to the folder the commands run in, whatever it is
+/// called on the way: Git Bash says `/tmp`, macOS `/private/var`, and Windows has short names.
+priv fn run_folder(m: Mask, s: str, at: u64) -> Option<u64> {
+    if m.folder.is_empty() || (at > 0 && !ends_path(s.byte(at - 1)) && s.byte(at - 1) != ':' && s.byte(at - 1) != '[') { return .None }
+    let i = at
+    for r in m.rules {
+        if r.what == What.Home && at + r.find.len() <= s.len() && same(s, at, r.find, r.any_case) { i = at + r.find.len(); break }
+    }
+    if i == at {
+        if s.byte(at) == '~' { i += 1 } else if at + 2 < s.len() && s.byte(at + 1) == ':' { i += 2 }
+        if i >= s.len() || !is_slash(s.byte(i)) || (i + 1 < s.len() && is_slash(s.byte(i + 1))) { return .None }
+    }
+    while i < s.len() && !ends_path(s.byte(i)) && s.byte(i) != ':' {
+        let end = i + m.folder.len()
+        if i > 0 && is_slash(s.byte(i - 1)) && std.text.matches_at(s, i, m.folder) && (end == s.len() || !is_word(s.byte(end))) { return .Some(end - at) }
+        i += 1
+    }
+    .None
+}
+
+priv fn is_slash(b: u8) -> bool { b == '/' || b == '\\' }
+
+/// Characters around a path in a line of output.
+priv fn ends_path(b: u8) -> bool {
+    match b {
+        '"' | '\'' | '`' | '(' | ')' | '<' | '>' | '|' | ',' | ';' | '=' | '*' => true,
+        _ => b <= ' ',
+    }
+}
+
 priv fn same(s: str, at: u64, find: str, any_case: bool) -> bool {
     for k in 0..find.len() {
         let a = s.byte(at + k)
@@ -106,10 +167,19 @@ priv fn lower(b: u8) -> u8 { if b >= 'A' && b <= 'Z' { b + 32 } else { b } }
 priv fn is_word(b: u8) -> bool { (b >= '0' && b <= '9') || (lower(b) >= 'a' && lower(b) <= 'z') || b == '_' || b >= 128 }
 
 /// `s` with everything private replaced.
-pub fn Mask.text(m: Mask, s: str) -> str {
-    let row = redtape.run.Row { spans: [redtape.run.Span { text: s.clone(), style: vt.Style.default() }] }
+pub fn Mask.text(m: Mask, s: str) -> str { joined(m.row(plain(s))) }
+
+/// The lines a README shows, masked like `rows`.
+pub fn Mask.lines(m: Mask, lines: Vec<str>) -> Vec<str> { [joined(r) for r in m.rows([plain(l) for l in lines])] }
+
+priv fn plain(s: str) -> redtape.run.Row {
+    redtape.run.Row { spans: [redtape.run.Span { text: s.clone(), style: vt.Style.default() }] }
+}
+
+/// The text with the spaces at its end.
+priv fn joined(r: redtape.run.Row) -> str {
     let out = ""
-    for span in m.row(row).spans { out.push(span.text) }
+    for span in r.spans { out.push(span.text) }
     out
 }
 
@@ -161,8 +231,34 @@ priv fn sample() -> Mask {
         std.sys.Env.Test.set("HOME", "/home/marta")
         std.sys.Env.Test.set("USERPROFILE", "C:\\Users\\Marta")
         std.sys.Env.Test.set("USER", "marta")
+        std.sys.Env.Test.set("FILE_SECRET", "first-line-1\nsecond-line-2\n")
         from_env("/tmp/redtape-1")
     }
+}
+
+test "every line of a secret is hidden" {
+    assert sample().text("a first-line-1 b second-line-2") == "a *** b ***"
+}
+
+test "the folder of the run by any way to it" {
+    for p in ["/tmp/redtape-1", "/private/var/redtape-1", "C:\\Users\\MARTA~1\\Temp\\redtape-1", "C:\\Users\\Marta\\My Temp\\redtape-1", "/c/Users/Marta/Temp/redtape-1", "~/t/redtape-1"] {
+        // A space ends a path, unless it is part of the home folder.
+        let want = if p.contains("My Temp") { "in ~\\My Temp\\redtape-1/x" } else { "in ./x" }
+        assert sample().text("in $p/x") == want
+    }
+    assert sample().text("cwd=/a/redtape-1,/a/redtape-12 file:///tmp/redtape-1") == "cwd=.,/a/redtape-12 file://."
+}
+
+test "a name the README shows is not hidden" {
+    let m = sample()
+    assert m.for_command("hello Marta", []).text("Hello Marta, ghp_0123456789abcdefABCD") == "Hello Marta, ***"
+    assert m.for_command("authors", ["by marta"]).text("by marta") == "by marta"
+    assert m.for_command("whoami", ["user"]).text("marta") == "user"
+}
+
+test "a hidden name is noticed, a home folder is not a name" {
+    assert sample().hides_name([plain("x"), plain("by marta")])
+    assert !sample().hides_name([plain("/home/marta/x"), plain("user")])
 }
 
 test "values of secret variables are hidden, the longest first" {
@@ -203,4 +299,5 @@ test "a secret split by colours is hidden" {
 test "a private key is hidden line by line" {
     let rows = [redtape.run.Row { spans: [redtape.run.Span { text: t.clone(), style: vt.Style.default() }] } for t in ["x", "-----BEGIN RSA PRIVATE KEY-----", "MIIE", "-----END RSA PRIVATE KEY-----", "y"]]
     assert [r.text() for r in sample().rows(rows)] == ["x", "***", "***", "***", "y"]
+    assert sample().lines([r.text() for r in rows]) == ["x", "***", "***", "***", "y"]
 }
