@@ -1,0 +1,127 @@
+/// The colours of an image: two themes, and terminal colours kept readable on them.
+namespace redtape.colour
+
+@derive(Copy, Eq, Show)
+pub enum Theme { Light, Dark }
+
+/// Panel, border, text and prompt.
+@derive(Copy)
+pub struct Base {
+    back: vt.Rgb
+    border: vt.Rgb
+    text: vt.Rgb
+    prompt: vt.Rgb
+}
+
+pub fn Theme.base(t: Theme) -> Base {
+    match t {
+        .Light => Base { back: hex(0xffffff), border: hex(0xd1d9e0), text: hex(0x1f2328), prompt: hex(0x59636e) },
+        .Dark => Base { back: hex(0x0d1117), border: hex(0x30363d), text: hex(0xe6edf3), prompt: hex(0x8d96a0) },
+    }
+}
+
+/// The 16 terminal colours as text. Each has a contrast of at least 4.5 on its panel.
+const LIGHT: [u32; 16] = [
+    0x24292f, 0xcf222e, 0x116329, 0x7d4e00, 0x0969da, 0x8250df, 0x1b7c83, 0x59636e,
+    0x57606a, 0xa40e26, 0x1a7f37, 0x633c01, 0x0550ae, 0x6639ba, 0x0e6a73, 0x424a53,
+]
+const DARK: [u32; 16] = [
+    0x848d97, 0xff7b72, 0x3fb950, 0xd29922, 0x58a6ff, 0xbc8cff, 0x39c5cf, 0xb1bac4,
+    0x9198a1, 0xffa198, 0x56d364, 0xe3b341, 0x79c0ff, 0xd2a8ff, 0x56d4dd, 0xffffff,
+]
+
+priv fn hex(v: u32) -> vt.Rgb {
+    vt.Rgb.new((v >> 16 & 0xff).to_u8(), (v >> 8 & 0xff).to_u8(), (v & 0xff).to_u8())
+}
+
+/// The colour for text, `.None` for the default one.
+pub fn Theme.text_colour(t: Theme, c: vt.Color) -> Option<vt.Rgb> {
+    match c {
+        .Default => .None,
+        .Indexed(i) if i < 16 => .Some(hex(if t == Theme.Light { LIGHT[i.to_u64()] } else { DARK[i.to_u64()] })),
+        .Indexed(i) => .Some(vt.default_palette_rgb(vt.DEFAULT_ANSI_COLORS, i)),
+        .Rgb { r, g, b } => .Some(vt.Rgb.new(r, g, b)),
+    }
+}
+
+/// The colour for a background, `.None` for the default one. Black and white stay black and
+/// white here, as text they are greys.
+pub fn Theme.back_colour(t: Theme, c: vt.Color) -> Option<vt.Rgb> {
+    match c {
+        .Indexed(0) => .Some(hex(if t == Theme.Light { 0x24292f } else { 0x30363d })),
+        .Indexed(7) => .Some(hex(if t == Theme.Light { 0xd1d9e0 } else { 0xb1bac4 })),
+        .Indexed(8) => .Some(hex(if t == Theme.Light { 0x59636e } else { 0x484f58 })),
+        .Indexed(15) => .Some(hex(if t == Theme.Light { 0xeaeef2 } else { 0xffffff })),
+        _ => t.text_colour(c),
+    }
+}
+
+/// A channel in linear light, 0 to 1 000 000. A polynomial close to the sRGB curve, in whole
+/// numbers, so that every system gets the same colours.
+priv fn linear(c: u8) -> u64 {
+    let x = c.to_u64() * 1_000_000 / 255
+    let inner = x * 305_306 / 1_000_000 + 682_171
+    x * (x * inner / 1_000_000 + 12_523) / 1_000_000
+}
+
+priv fn luminance(c: vt.Rgb) -> u64 {
+    (linear(c.r) * 2_126 + linear(c.g) * 7_152 + linear(c.b) * 722) / 10_000
+}
+
+/// The WCAG contrast of two colours times 100.
+pub fn contrast(a: vt.Rgb, b: vt.Rgb) -> u64 {
+    let x = luminance(a) + 50_000
+    let y = luminance(b) + 50_000
+    if x > y { x * 100 / y } else { y * 100 / x }
+}
+
+/// `part` of 16 parts of `b` in `a`.
+pub fn mix(a: vt.Rgb, b: vt.Rgb, part: u64) -> vt.Rgb {
+    vt.Rgb.new(mix_channel(a.r, b.r, part), mix_channel(a.g, b.g, part), mix_channel(a.b, b.b, part))
+}
+
+priv fn mix_channel(x: u8, y: u8, part: u64) -> u8 { ((x.to_u64() * (16 - part) + y.to_u64() * part) / 16).to_u8() }
+
+/// `c`, moved towards black or white until it can be read on `back`.
+pub fn readable(c: vt.Rgb, back: vt.Rgb) -> vt.Rgb {
+    let black = vt.Rgb.new(0, 0, 0)
+    let white = vt.Rgb.new(255, 255, 255)
+    let goal = if contrast(black, back) > contrast(white, back) { black } else { white }
+    for part in 0u64..16 {
+        let tried = mix(c, goal, part)
+        if contrast(tried, back) >= 455 { return tried }
+    }
+    goal
+}
+
+pub fn css(c: vt.Rgb) -> str {
+    let v = c.r.to_u64() << 16 | c.g.to_u64() << 8 | c.b.to_u64()
+    "#${std.text.fmt_hex_u64(v, 6)}"
+}
+
+test "every colour can be read on its panel" {
+    for t in [Theme.Light, Theme.Dark] {
+        let back = t.base().back
+        assert contrast(t.base().text, back) >= 455 && contrast(t.base().prompt, back) >= 455
+        for i in 0u64..16 {
+            let .Some(c) = t.text_colour(.Indexed(i.to_u8())) else { assert false; return }
+            assert contrast(c, back) >= 455
+        }
+    }
+}
+
+test "contrast is close to the WCAG values" {
+    assert contrast(hex(0xffffff), hex(0)) == 2_100
+    let grey = contrast(hex(0x767676), hex(0xffffff))
+    assert grey > 445 && grey < 463
+}
+
+test "a colour is changed only when it cannot be read" {
+    assert readable(hex(0xcf222e), hex(0xffffff)) == hex(0xcf222e)
+    for back in [hex(0xffffff), hex(0x0d1117), hex(0x777777), hex(0xcf222e)] {
+        for i in 16u64..256 {
+            let c = vt.default_palette_rgb(vt.DEFAULT_ANSI_COLORS, i.to_u8())
+            assert contrast(readable(c, back), back) >= 450
+        }
+    }
+}
