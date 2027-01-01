@@ -84,11 +84,11 @@ jobs:
         run: |
           mkdir unpacked
           if [ -n "$EXE" ]; then 7z x "dist/$NAME.zip" -ounpacked > /dev/null; else tar -xzf "dist/$NAME.tar.gz" -C unpacked; fi
-          test "$("unpacked/$NAME/redtape" --version | tr -d '\r')" = "redtape $VERSION"
+          test "$("unpacked/$NAME/redtape" --version | tr -d '\r')" = "$VERSION"
           cp "build/fixture$EXE" "unpacked/$NAME/"
           bash tests/e2e.sh "unpacked/$NAME"
       - if: matrix.gui
-        run: test "$("unpacked/$NAME/redtape-gui" --version | tr -d '\r')" = "redtape-gui $VERSION"
+        run: test "$("unpacked/$NAME/redtape-gui" --version | tr -d '\r')" = "$VERSION"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: redtape-${{ matrix.target }}
