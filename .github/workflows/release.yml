@@ -72,7 +72,10 @@ jobs:
           echo "db755c912a1de54152ba1cb7bebcc0cf7266356416df4f29e650df3bae96a387  $RUNNER_TEMP/blood.tar.gz" | sha256sum -c
           mkdir "$RUNNER_TEMP/blood"
           tar -xzf "$RUNNER_TEMP/blood.tar.gz" -C "$RUNNER_TEMP/blood"
-          dirname "$(find "$RUNNER_TEMP/blood" -path "*/bin/blood")" >> "$GITHUB_PATH"
+          find "$RUNNER_TEMP/blood" -maxdepth 3 | head -20
+          blood=$(find "$RUNNER_TEMP/blood" -name blood ! -type d | head -1)
+          "$blood" --version
+          dirname "$blood" >> "$GITHUB_PATH"
       - run: |
           mkdir -p build "dist/$NAME"
           blood build redtape.main -o "build/redtape$EXE"
