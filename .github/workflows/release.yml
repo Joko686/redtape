@@ -32,16 +32,16 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-  # Every target has a runner of its own architecture, so every program is really run. The Linux
-  # runners are old ones on purpose: the program then also starts on older systems.
+  # Every target has a runner of its own architecture, so every program is really run. Ubuntu
+  # 24.04 is the oldest runner with a Clang that Blood can use.
   build:
     needs: version
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { target: linux-x86_64, os: ubuntu-22.04 }
-          - { target: linux-arm64, os: ubuntu-22.04-arm }
+          - { target: linux-x86_64, os: ubuntu-24.04 }
+          - { target: linux-arm64, os: ubuntu-24.04-arm }
           - { target: macos-arm64, os: macos-latest, gui: true }
           - { target: windows-x86_64, os: windows-latest, gui: true, exe: .exe }
     name: build ${{ matrix.target }}
@@ -60,12 +60,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # v0.0.30. The action has no Windows support.
-      - if: runner.os != 'Windows'
+      # v0.0.30. The action knows neither Windows nor Linux on ARM.
+      - if: runner.os == 'macOS' || matrix.target == 'linux-x86_64'
         uses: anomalyco/blood/.github/actions/setup-blood@c28f09053cb2fdabfd3bd6ee6aa8222ad3614309
       - if: runner.os == 'Windows'
         shell: pwsh
         run: ./.github/setup-blood.ps1
+      - if: matrix.target == 'linux-arm64'
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/blood.tar.gz" https://github.com/anomalyco/blood/releases/download/v0.0.30/blood-0.0.30-linux-arm64.tar.gz
+          echo "db755c912a1de54152ba1cb7bebcc0cf7266356416df4f29e650df3bae96a387  $RUNNER_TEMP/blood.tar.gz" | sha256sum -c
+          mkdir "$RUNNER_TEMP/blood"
+          tar -xzf "$RUNNER_TEMP/blood.tar.gz" -C "$RUNNER_TEMP/blood" --strip-components=1
+          echo "$RUNNER_TEMP/blood/bin" >> "$GITHUB_PATH"
       - run: |
           mkdir -p build "dist/$NAME"
           blood build redtape.main -o "build/redtape$EXE"
@@ -87,6 +94,9 @@ jobs:
           test "$("unpacked/$NAME/redtape" --version | tr -d '\r')" = "$VERSION"
           cp "build/fixture$EXE" "unpacked/$NAME/"
           bash tests/e2e.sh "unpacked/$NAME"
+      - if: runner.os == 'Linux'
+        name: Show which C library the program needs
+        run: objdump -T "unpacked/$NAME/redtape" | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1
       - if: matrix.gui
         run: test "$("unpacked/$NAME/redtape-gui" --version | tr -d '\r')" = "$VERSION"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
