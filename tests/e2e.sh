@@ -173,10 +173,9 @@ has "list writes control characters out" 'echo evil\u{d}\u{1b}[2Kharmless'
 check "a command with control characters" 1 "$(native "$work/hidden.md")"
 if grep -q $'\033' <<< "$got"; then fail "the report obeys the README"; else pass "no control character reaches the terminal"; fi
 
-printf '<!-- redtape -->\n```console\n$ fixture lines 1000\n...\n```\n' > "$work/long.md"
-check "1000 lines are not too many" 0 "$(native "$work/long.md")"
-sed -i s/1000/1001/ "$work/long.md"
-check "1001 lines are" 1 "$(native "$work/long.md")"
+for n in 1000 1001; do printf '<!-- redtape -->\n```console\n$ fixture lines %s\n...\n```\n' $n > "$work/$n.md"; done
+check "1000 lines are not too many" 0 "$(native "$work/1000.md")"
+check "1001 lines are" 1 "$(native "$work/1001.md")"
 
 if command -v cygpath > /dev/null; then
   printf '@echo from a script\r\n' > "$work/out/shim.cmd"
