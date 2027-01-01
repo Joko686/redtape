@@ -33,5 +33,7 @@ jobs:
       - run: blood check
       - run: blood lint
       - run: blood test
-      - run: blood build -o redtape.exe
-      - run: ./redtape.exe --version
+      - run: mkdir build
+      - run: blood build -o build/redtape.exe
+      - run: blood build redtape.fixture.main -o build/fixture.exe
+      - run: bash tests/e2e.sh

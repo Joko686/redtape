@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Runs the built redtape on real READMEs. Usage: tests/e2e.sh [BUILD_DIR]
+# BUILD_DIR holds `redtape` and `fixture` (src/fixture.blood).
+set -u
+cd "$(dirname "$0")/.."
+build=$(cd "${1:-build}" && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+# Everything redtape creates goes below this folder, so leftovers are easy to see.
+mkdir "$work/tmp" "$work/out"
+native() { if command -v cygpath > /dev/null; then cygpath -m "$1"; else echo "$1"; fi; }
+export TMPDIR="$(native "$work/tmp")" TEMP="$(native "$work/tmp")" TMP="$(native "$work/tmp")"
+out=$(native "$work/out")
+failed=0
+
+pass() { echo "ok   $1"; }
+fail() { echo "FAIL $1"; failed=1; }
+# check NAME WANTED_EXIT FILE: runs redtape check and keeps what it printed in $got.
+check() {
+  got=$("$build/redtape.exe" check "$3" --path "$build" 2>&1)
+  local code=$?
+  if [ $code = "$2" ]; then pass "$1"; else fail "$1: exit code $code, expected $2"; echo "$got"; fi
+  if [ -n "$(ls "$work/tmp")" ]; then fail "$1: left files behind: $(ls "$work/tmp")"; fi
+}
+has() { if grep -qF -- "$2" <<< "$got"; then pass "$1"; else fail "$1: '$2' is not in the report"; echo "$got"; fi; }
+running() {
+  if command -v tasklist > /dev/null; then tasklist //FI "PID eq $1" | grep -q fixture; else kill -0 "$1" 2> /dev/null; fi
+}
+
+check "a README that matches" 0 tests/current.md
+check "a README that is out of date" 1 tests/outdated.md
+if diff <(printf '%s\n' "$got") tests/outdated.txt; then pass "the report names line and difference"; else fail "the report changed"; fi
+
+cat > "$work/unmarked.md" << END
+\`\`\`console
+\$ fixture touch "$out/unmarked"
+\`\`\`
+
+<!-- redtape -->
+\`\`\`console
+\$ fixture touch "$out/marked"
+\`\`\`
+END
+check "marked and unmarked commands" 0 "$(native "$work/unmarked.md")"
+if [ -e "$work/out/marked" ]; then pass "the marked command ran"; else fail "the marked command did not run"; fi
+if [ -e "$work/out/unmarked" ]; then fail "an unmarked command ran"; else pass "the unmarked command did not run"; fi
+
+# One process that outlives its parent, and one that hangs together with it.
+cat > "$work/left.md" << END
+<!-- redtape shell=sh -->
+\`\`\`console
+\$ fixture sleeper "$out/left" > /dev/null & sleep 1
+\`\`\`
+
+<!-- redtape shell=sh timeout=2s -->
+\`\`\`console
+\$ fixture sleeper "$out/late" > /dev/null & fixture hang
+\`\`\`
+END
+check "processes that do not end" 1 "$(native "$work/left.md")"
+has "the time limit is reported" "did not end within 2 s"
+sleep 1
+for name in left late; do
+  if [ ! -s "$work/out/$name" ]; then fail "$name: the process never started"
+  elif running "$(cat "$work/out/$name")"; then fail "$name: the process still runs"
+  else pass "$name: the process was ended"; fi
+done
+
+cat > "$work/secret.md" << 'END'
+<!-- redtape -->
+```console
+$ fixture env DEPLOY_TOKEN
+not set
+$ fixture env REDTAPE
+1
+```
+END
+DEPLOY_TOKEN=test-token-123 check "the environment is not handed over" 0 "$(native "$work/secret.md")"
+
+printf '<!-- redtape tiemout=3s -->\n```\n$ fixture touch "%s/typo"\n```\n' "$out" > "$work/typo.md"
+check "a typo in the mark" 2 "$(native "$work/typo.md")"
+has "the typo is named" "unknown option 'tiemout'"
+if [ -e "$work/out/typo" ]; then fail "a command ran in spite of the typo"; else pass "nothing ran"; fi
+
+exit $failed

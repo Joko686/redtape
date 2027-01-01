@@ -9,9 +9,29 @@ In many READMEs the example output is older than the program. redtape runs the c
 you mark, compares what they print with what the README says, and points at the line that
 is out of date.
 
-**In development.** There is no release yet. So far `redtape list` shows which commands of a
-README are marked. [docs/design.md](docs/design.md) describes what
-is being built.
+**In development.** There is no release yet. `redtape check` and `redtape list` work, images and
+updating the README do not exist yet. [docs/design.md](docs/design.md) describes what is being
+built.
+
+Put a comment above a code block to have it checked:
+
+````markdown
+<!-- redtape -->
+```console
+$ mytool --version
+mytool 1.0.0
+```
+````
+
+Blocks without the comment never run. When the program has moved on, the check fails:
+
+```
+outdated  README.md:5  mytool --version
+             6 - mytool 1.0.0
+               + mytool 2.0.0
+
+1 of 1 command does not match the README.
+```
 
 redtape is written in [Blood](https://github.com/anomalyco/blood), a young language without a
 stable version. The compiler version is pinned to 0.0.30.
@@ -23,6 +43,15 @@ With Blood 0.0.30 installed:
 ```sh
 blood test
 blood build -o redtape
+```
+
+The end-to-end tests run the built program on real READMEs:
+
+```sh
+mkdir -p build
+blood build -o build/redtape.exe
+blood build redtape.fixture.main -o build/fixture.exe
+bash tests/e2e.sh
 ```
 
 ## License
