@@ -14,6 +14,8 @@ pub enum ProgressKind { None, Json }
 pub enum Args {
     /// Run the marked commands and compare their output with the README.
     Check(CheckArgs)
+    /// Run the marked commands and write their new output and images into the README.
+    Update(UpdateArgs)
     /// Show which commands would run and which are not marked. Runs nothing.
     List(FileArgs)
     /// Draw an image of every marked block, in light and dark, from a run.
@@ -31,6 +33,17 @@ pub struct CheckArgs {
     json: bool,
     @cli.Command(help: "Write progress to stderr, one JSON object per line", default: "none")
     progress: ProgressKind,
+}
+
+/// What `redtape update` takes.
+@derive(cli.Command)
+pub struct UpdateArgs {
+    @cli.Command(positional: true, help: "The README to update", default: "README.md")
+    file: str,
+    @cli.Command(help: "Write without asking")
+    yes: bool,
+    @cli.Command(value_name: "DIR", help: "Search programs in DIR before PATH, as for a fresh build")
+    path: Vec<str>,
 }
 
 /// What `redtape image` takes.
@@ -58,6 +71,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Rand
     try {
         match cli.parse<Args>(std.os.args())? {
             .Check(a) => provide { pty.PtySys, std.os.Libc, std.sys.ProcSys } { check(a) },
+            .Update(a) => provide { pty.PtySys, std.os.Libc, std.sys.ProcSys } { update(a) },
             .List(a) => list(a.file),
             .Image(a) => provide { pty.PtySys, std.os.Libc, std.sys.ProcSys } { image(a) },
         }
@@ -67,9 +81,11 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Rand
 }
 
 /// Reads `file`, or says on stderr why that is not possible.
-fn load(file: str) -> Option<redtape.readme.Readme> needs { std.sys.Fs, std.sys.Stdio } {
+fn load(file: str) -> Option<(str, redtape.readme.Readme)> needs { std.sys.Fs, std.sys.Stdio } {
     try {
-        .Some(redtape.readme.parse(std.sys.Fs.read_text(file)?)?)
+        let text = std.sys.Fs.read_text(file)?
+        let readme = redtape.readme.parse(text)?
+        .Some((text, readme))
     } catch {
         redtape.readme.BadMark { line, why } => { std.sys.Stdio.eprintln("$file:$line: $why"); .None },
         std.Malformed { .. } => { std.sys.Stdio.eprintln("redtape: $file is not UTF-8 text"); .None },
@@ -81,7 +97,7 @@ fn load(file: str) -> Option<redtape.readme.Readme> needs { std.sys.Fs, std.sys.
 fn check(a: CheckArgs) -> u8
     needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Random, std.sys.Clock, pty.PtySys, std.os.Libc, std.sys.ProcSys }
 {
-    let .Some(r) = load(a.file) else { return 2 }
+    let .Some((_, r)) = load(a.file) else { return 2 }
     try {
         let dirs = [std.path.resolve(d)? for d in a.path]
         let total = 0u64
@@ -91,12 +107,77 @@ fn check(a: CheckArgs) -> u8
         let results = redtape.check.all(r, dirs) { done, text =>
             if tell { say(redtape.json.progress(.Step, done, total, text)) }
         }?
-        std.sys.Stdio.write_out(if a.json { redtape.json.report(a.file, r, results) } else { redtape.check.report(a.file, results) })?
+        let images = redtape.images.files(a.file, r, results)?
+        std.sys.Stdio.write_out(if a.json { redtape.json.report(a.file, r, results, images) } else { redtape.check.report(a.file, results, images) })?
         if tell { say(redtape.json.progress(.Finished, total, total, a.file)) }
-        if results.any({ x => !(x.verdict is .Current) }) { 1 } else { 0 }
+        if results.any({ x => !(x.verdict is .Current) }) || images.any({ i => !(i.state is .Current) }) { 1 } else { 0 }
     } catch {
         std.sys.IoError { kind, path } => { std.sys.Stdio.eprintln("redtape: $path: $kind"); 2 },
     }
+}
+
+/// `redtape update`: shows what changes and writes it after a yes. A README with a failing
+/// command stays as it is, because its output is not what the README should show.
+fn update(a: UpdateArgs) -> u8
+    needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Random, std.sys.Clock, pty.PtySys, std.os.Libc, std.sys.ProcSys }
+{
+    let .Some((old, r)) = load(a.file) else { return 2 }
+    try {
+        if std.sys.Fs.lstat(a.file)?.kind is .Symlink {
+            std.sys.Stdio.eprintln("redtape: ${a.file} is a link, name the file it points to")
+            return 2
+        }
+        let dirs = [std.path.resolve(d)? for d in a.path]
+        let results = redtape.check.all(r, dirs) { _, _ => {} }?
+        let images = redtape.images.files(a.file, r, results)?
+        std.sys.Stdio.write_out(redtape.check.report(a.file, results, images))?
+        if results.any({ x => redtape.check.reason(x).is_some() }) {
+            std.sys.Stdio.eprintln("redtape: nothing was written, because a command failed")
+            return 1
+        }
+        let new = redtape.update.apply(old, r, results)?
+        let stale = images.filter({ i => !(i.state is .Current) })
+        if new == old && stale.is_empty() { return 0 }
+        if !a.yes && !agrees(a.file)? {
+            std.sys.Stdio.eprintln("redtape: nothing was written")
+            return 1
+        }
+        // An editor may have saved the file while the commands ran or the question stood.
+        if std.sys.Fs.read_text(a.file)? != old {
+            std.sys.Stdio.eprintln("redtape: ${a.file} was changed in the meantime, nothing was written")
+            return 2
+        }
+        for i in stale {
+            let folder = std.path.parent_in(std.path.host_flavor(), i.path) ?? ""
+            if !folder.is_empty() { std.sys.Fs.make_dir_all(folder)? }
+            std.sys.Fs.write_atomic(i.path, std.bytes.of_str(i.text).view_of())?
+            std.sys.Stdio.write_out("wrote ${i.path}\n")?
+        }
+        if new != old {
+            let wrote = try std.os.replace_file(a.file, std.bytes.of_str(new).view_of(), .Synced)
+            if wrote is .Err(e) {
+                std.sys.Stdio.eprintln("redtape: cannot write ${a.file}: $e")
+                return 2
+            }
+            std.sys.Stdio.write_out("wrote ${a.file}\n")?
+        }
+        0
+    } catch {
+        redtape.update.Unsafe { line, why } => { std.sys.Stdio.eprintln("${a.file}:$line: $why, nothing was written"); 1 },
+        std.Malformed { .. } => { std.sys.Stdio.eprintln("redtape: ${a.file} is not UTF-8 text"); 2 },
+        std.sys.IoError { kind, path } => { std.sys.Stdio.eprintln("redtape: $path: $kind"); 2 },
+    }
+}
+
+/// Asks on the terminal. The end of the input counts as no.
+priv fn agrees(file: str) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("\nWrite this to $file? [y/N] ")?
+    let input = std.bytes.Bytes.new()
+    while !(input.to_str() ?? "").contains("\n") {
+        if std.sys.Stdio.read_in(mut input)? == 0 { break }
+    }
+    let answer = std.text.ascii_lower_str((input.to_str() ?? "").trim())
+    answer == "y" || answer == "yes"
 }
 
 /// `redtape image`: writes `LINE-light.svg` and `LINE-dark.svg` for every marked block. When a
@@ -104,17 +185,18 @@ fn check(a: CheckArgs) -> u8
 fn image(a: ImageArgs) -> u8
     needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Random, std.sys.Clock, pty.PtySys, std.os.Libc, std.sys.ProcSys }
 {
-    let .Some(r) = load(a.file) else { return 2 }
+    let .Some((_, r)) = load(a.file) else { return 2 }
     try {
         let dirs = [std.path.resolve(d)? for d in a.path]
         let results = redtape.check.all(r, dirs) { _, _ => {} }?
         let bad = results.filter({ x => redtape.check.reason(x).is_some() })
         if !bad.is_empty() {
-            std.sys.Stdio.write_out(redtape.check.report(a.file, bad))?
+            std.sys.Stdio.write_out(redtape.check.report(a.file, bad, []))?
             return 1
         }
         std.sys.Fs.make_dir_all(a.out)?
-        for d in redtape.check.drawings(r, results, a.animate) {
+        let drawings = redtape.images.draw(r, results) { _ => .Some(a.animate) }
+        for d in drawings {
             for (name, text) in [("light", d.light.clone()), ("dark", d.dark.clone())] {
                 let path = std.path.join(a.out, "${d.line}-$name.svg")
                 std.sys.Fs.write_atomic(path, std.bytes.of_str(text).view_of())?
@@ -129,7 +211,7 @@ fn image(a: ImageArgs) -> u8
 
 /// `redtape list`
 fn list(file: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
-    let .Some(r) = load(file) else { return 2 }
+    let .Some((_, r)) = load(file) else { return 2 }
     let out = ""
     let marked = 0u64
     for b in r.blocks {

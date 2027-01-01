@@ -30,6 +30,8 @@ Options go into the mark:
 | `ignore=date,duration` | Parts that may differ, see below. | none |
 | `shell=sh` | Run the line through a shell. | no shell |
 | `width=100` | Columns of the terminal. | `80` |
+| `image=docs/demo` | Keep an image of the block in `docs/demo-light.svg` and `docs/demo-dark.svg`. | none |
+| `animate=docs/demo` | The same, but the commands are typed and their output follows. | none |
 
 An unknown option is an error, so a typo cannot switch a check off.
 
@@ -50,6 +52,27 @@ Both sides are compared as text, line by line, without colours and without space
 of a line. `ignore=` names parts that change from run to run: `date`, `time`, `duration`,
 `number`, `hex`. They must still be there, only their value is free. A line that is just `...`
 in the README stands for any number of lines.
+
+An image counts as out of date when it shows something else than the run. If the block has
+`ignore=` or `...`, every run could give another image, so the old one stays as long as the text
+matches.
+
+## Updating
+
+`redtape update` shows the same report as `check`, asks, and then writes. `--yes` writes without
+asking; without an answer nothing is written.
+
+- Only the outdated lines are replaced. Everything else keeps its bytes, also line endings and
+  spaces at the end of a line.
+- If a command fails, nothing is written at all.
+- The new README is read again before it is written. Output that looks like a command or closes
+  the code block is refused, because the next check would run or miss it.
+- A `...` in output that no longer matches is replaced by the full output.
+- The README is replaced in one step, so a crash leaves the old or the new file. If it was changed
+  while the commands ran, it is left alone.
+- An image the README does not show yet is added as `<picture>` below its block.
+
+Image paths are relative to the README and cannot leave its folder.
 
 ## Masking
 
