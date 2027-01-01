@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="456" height="224" viewBox="0 0 456 224" role="img" xml:space="preserve">
+<title>Terminal: redtape check</title>
+<style>
+text{font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono','Liberation Mono',monospace;white-space:pre}
+path{shape-rendering:crispEdges}
+.c0{fill:#1f2328}
+.c1{fill:#59636e}
+.c2{fill:#7d4e00}
+.c3{fill:#cf222e}
+.c4{fill:#116329}
+.t{transform:translateX(456px)}
+@media (prefers-reduced-motion:no-preference){
+.l1{animation:l1 5835ms step-end infinite}@keyframes l1{0%{opacity:0}24.250%,to{opacity:1}}
+.l2{animation:l2 5835ms step-end infinite}@keyframes l2{0%{opacity:0}25.278%,to{opacity:1}}
+.l3{animation:l3 5835ms step-end infinite}@keyframes l3{0%{opacity:0}26.306%,to{opacity:1}}
+.l4{animation:l4 5835ms step-end infinite}@keyframes l4{0%{opacity:0}27.335%,to{opacity:1}}
+.l5{animation:l5 5835ms step-end infinite}@keyframes l5{0%{opacity:0}28.363%,to{opacity:1}}
+.l6{animation:l6 5835ms step-end infinite}@keyframes l6{0%{opacity:0}29.391%,to{opacity:1}}
+.l7{animation:l7 5835ms step-end infinite}@keyframes l7{0%{opacity:0}30.419%,to{opacity:1}}
+.t0{animation:t0 5835ms linear infinite}@keyframes t0{0%{transform:none;animation-timing-function:step-end}5.998%{transform:none;animation-timing-function:steps(13)}18.251%{transform:translateX(109.2px);animation-timing-function:step-end}24.250%,to{transform:translateX(456px)}}
+}
+</style>
+<rect x="0.5" y="0.5" width="455" height="223" rx="7.5" fill="#ffffff"/>
+<g class="l0"><text class="c1" x="18" y="33">$</text><text class="c0" x="34.8" y="33" textLength="109.2">redtape check</text></g>
+<g class="t t0"><path fill="#ffffff" d="M34.8 16h456v24h-456z"/><path class="c0" d="M34.8 19h8.4v18h-8.4z"/></g>
+<g class="l1"><text class="c2" x="18" y="57" textLength="67.2">outdated</text><text class="c0" x="102" y="57" textLength="235.2">README.md:5  hello --version</text></g>
+<g class="l2"><text class="c0" x="127.2" y="81">6</text><text class="c3" x="144" y="81" textLength="109.2">- hello 1.0.0</text></g>
+<g class="l3"><text class="c4" x="144" y="105" textLength="109.2">+ hello 2.0.0</text></g>
+<g class="l4"><text class="c4" x="18" y="129" textLength="16.8">ok</text><text class="c0" x="102" y="129" textLength="184.8">README.md:7  hello Ada</text></g>
+<g class="l5"></g>
+<g class="l6"><text class="c0" x="18" y="177" textLength="352.8">1 of 2 commands does not match the README.</text></g>
+<g class="l7"><text class="c0" x="18" y="201" textLength="420">redtape update writes the new output after asking.</text></g>
+<rect x="0.5" y="0.5" width="455" height="223" rx="7.5" fill="none" stroke="#d1d9e0"/>
+</svg>
