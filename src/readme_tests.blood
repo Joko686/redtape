@@ -129,6 +129,18 @@ test "an image stays below the folder of the README" {
     }
 }
 
+test "an image path may already have its ending" {
+    assert options("image=docs/demo.svg", 1)?.image == "docs/demo"
+}
+
+test "example files come from below the folder of the README" {
+    assert options("files=docs/demo", 1)?.files == "docs/demo"
+    for path in ["..", "/etc", "a/../../b", ".ssh", ""] {
+        let r = try options("files=$path", 1)
+        assert r is .Err(_)
+    }
+}
+
 test "two images for one block, or one for two blocks, are an error" {
     let both = try options("image=a animate=b", 4)
     assert both == .Err(BadMark { line: 4, why: "a block has one image, so use image= or animate= once" })

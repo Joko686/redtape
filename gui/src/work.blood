@@ -85,7 +85,7 @@ priv fn check(board: std.sync.Mutex<Board>, file: str) -> Outcome
         let total = 0u64
         for b in readme.blocks { total += b.commands.len() }
         let dirs = board.with { mut b => b.total = total; [d.clone() for d in b.dirs] }
-        let results = redtape.check.all(readme, dirs, { done, text => board.with { mut b => b.done = done; b.now = text.clone() } }, { => board.with { b => !b.stop && !b.quit } })?
+        let results = redtape.check.all(file, readme, dirs, { done, text => board.with { mut b => b.done = done; b.now = text.clone() } }, { => board.with { b => !b.stop && !b.quit } })?
         if results.len() < total { return .Stopped }
         let images = redtape.images.files(file, readme, results)?
         .Checked { found: Found { file: file.clone(), text, readme, results, images } }

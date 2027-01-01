@@ -96,8 +96,8 @@ priv fn choose(mut v: ui.View<Msg>, s: State, c: Look) {
         } else if s.readme.is_some() {
             let marked = match n {
                 0 => "No command is marked. Put <!-- redtape --> above a code block to check it.",
-                1 => "1 command is marked and will run in an empty folder.",
-                _ => "$n commands are marked and will run in an empty folder.",
+                1 => "1 command is marked and will run in a new folder.",
+                _ => "$n commands are marked and will run in a new folder.",
             }
             let rest = match other {
                 0 => "",

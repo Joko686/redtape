@@ -113,6 +113,28 @@ if node tests/json.js "$work/report.json" "$work/progress.txt"; then pass "repor
 if grep -qF token-123 "$work/report.json" "$work/progress.txt"; then fail "a secret is in the JSON output"; else pass "no secret in the JSON output"; fi
 
 # Images: the same on every system, so they are compared with the samples in docs/.
+mkdir -p "$work/with/example/sub"
+echo one > "$work/with/example/a.txt"; echo two > "$work/with/example/sub/b.txt"
+cat > "$work/with/README.md" << 'END'
+<!-- redtape files=example -->
+```console
+$ fixture ls
+a.txt
+sub
+$ fixture touch a.txt
+```
+
+<!-- redtape files=example/sub -->
+```console
+$ fixture ls
+b.txt
+```
+END
+check "a block can start with example files" 0 "$(native "$work/with/README.md")"
+if [ "$(cat "$work/with/example/a.txt")" = one ]; then pass "the example files themselves stay as they are"; else fail "an example file was changed"; fi
+rm -r "$work/with/example/sub"
+check "example files that are missing" 2 "$(native "$work/with/README.md")"
+
 got=$("$build/redtape" check tests/outdated.md --path "$build" --report "$(native "$work/beside.json")" 2>&1)
 "$build/redtape" check tests/outdated.md --path "$build" --json > "$work/alone.json"
 if diff <(printf '%s\n' "$got") tests/outdated.txt && cmp "$work/beside.json" "$work/alone.json"; then pass "the JSON report can be written beside the text"; else fail "--report"; fi
