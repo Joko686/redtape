@@ -87,7 +87,7 @@ More: [how it works](docs/design.md), [images](docs/images.md), [the window](doc
 
 ```yaml
 - run: cargo build --release
-- uses: Joko686/redtape@v0.1.0
+- uses: Joko686/redtape@v0.1.1
   with:
     path: target/release
 ```

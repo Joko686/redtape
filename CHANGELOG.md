@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [0.1.1]
 
 - The GitHub Action can unpack the release on Windows. In 0.1.0 it stops with `unzip: command not found`.
 

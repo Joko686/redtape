@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: cargo build --release
-      - uses: Joko686/redtape@v0.1.0
+      - uses: Joko686/redtape@v0.1.1
         with:
           path: target/release
 ```
