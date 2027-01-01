@@ -104,9 +104,9 @@ fn check(a: CheckArgs) -> u8
         for b in r.blocks { total += b.commands.len() }
         let tell = a.progress == ProgressKind.Json
         if tell { say(redtape.json.progress(.Started, 0, total, a.file)) }
-        let results = redtape.check.all(r, dirs) { done, text =>
+        let results = redtape.check.all(r, dirs, { done, text =>
             if tell { say(redtape.json.progress(.Step, done, total, text)) }
-        }?
+        }, { => true })?
         let images = redtape.images.files(a.file, r, results)?
         std.sys.Stdio.write_out(if a.json { redtape.json.report(a.file, r, results, images) } else { redtape.check.report(a.file, results, images) })?
         if tell { say(redtape.json.progress(.Finished, total, total, a.file)) }
@@ -128,7 +128,7 @@ fn update(a: UpdateArgs) -> u8
             return 2
         }
         let dirs = [std.path.resolve(d)? for d in a.path]
-        let results = redtape.check.all(r, dirs) { _, _ => {} }?
+        let results = redtape.check.all(r, dirs, { _, _ => {} }, { => true })?
         let images = redtape.images.files(a.file, r, results)?
         std.sys.Stdio.write_out(redtape.check.report(a.file, results, images))?
         if results.any({ x => redtape.check.reason(x).is_some() }) {
@@ -188,7 +188,7 @@ fn image(a: ImageArgs) -> u8
     let .Some((_, r)) = load(a.file) else { return 2 }
     try {
         let dirs = [std.path.resolve(d)? for d in a.path]
-        let results = redtape.check.all(r, dirs) { _, _ => {} }?
+        let results = redtape.check.all(r, dirs, { _, _ => {} }, { => true })?
         let bad = results.filter({ x => redtape.check.reason(x).is_some() })
         if !bad.is_empty() {
             std.sys.Stdio.write_out(redtape.check.report(a.file, bad, []))?

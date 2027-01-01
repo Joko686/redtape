@@ -24,21 +24,25 @@ pub struct Result {
 }
 
 /// Runs every marked command of `readme`. Programs are searched in `dirs` before `PATH`.
-/// `on_start` gets the number of finished commands and the text of the next one.
-pub fn all(readme: redtape.readme.Readme, dirs: Vec<str>, on_start: (u64, str) -> ()) -> Vec<Result>
+/// `on_start` gets the number of finished commands and the text of the next one. Once `alive`
+/// says no, the running command is ended and the results up to it are returned.
+pub fn all(readme: redtape.readme.Readme, dirs: Vec<str>, on_start: (u64, str) -> (), alive: () -> bool) -> Vec<Result>
     needs { std.sys.Env, std.sys.Fs, std.sys.Random, std.sys.Clock, pty.PtySys, std.os.Libc, std.sys.ProcSys }
     fails { std.sys.IoError }
 {
     let env = redtape.env.build(dirs)
     let out: Vec<Result> = []
     for b in readme.blocks {
+        if !alive() { break }
         let folder = redtape.folder.create()?
         let mask = redtape.mask.from_env(folder.path)
         for c in b.commands {
+            if !alive() { break }
             let job = job_of(c, b.options, folder.path.clone(), env.clone())
             let result = Result { text: mask.text(c.text), line: c.line, verdict: .Current, rows: [], timeout_ms: b.options.timeout_ms }
             on_start(out.len(), result.text)
-            let ran = try redtape.run.run(job)
+            let ran = try redtape.run.run(job) { => alive() }
+            if !alive() { break }
             match move ran {
                 .Ok(o) => {
                     o.rows = mask.rows(o.rows)

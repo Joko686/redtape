@@ -56,7 +56,8 @@ pub struct Job {
 
 /// Runs `job` to its end or to its time limit. All processes it started are ended before this
 /// returns; on Linux and macOS a process that made itself a session of its own can escape.
-pub fn run(job: Job) -> Output needs { pty.PtySys, std.os.Libc, std.sys.ProcSys, std.sys.Clock } fails { std.sys.IoError } {
+/// `alive` is asked many times a second; once it says no, the command is ended early.
+pub fn run(job: Job, alive: () -> bool) -> Output needs { pty.PtySys, std.os.Libc, std.sys.ProcSys, std.sys.Clock } fails { std.sys.IoError } {
     let screen = vt.Terminal.new(ROWS, job.width)
     let p = pty.Pty.spawn(job.program, job.args.view_of(), pty.SpawnOptions {
         cwd: job.folder.clone(),
@@ -75,7 +76,7 @@ pub fn run(job: Job) -> Output needs { pty.PtySys, std.os.Libc, std.sys.ProcSys,
         // Nothing within the wait is normal. Any other failure shows up as the end of the output.
         let n = p.read_within(mut chunk, std.time.millis(wait)) catch { std.sys.IoError { .. } => 0 }
         if n > 0 { screen.feed(chunk.view_of()) }
-        if timer.elapsed_ms() > job.timeout_ms { late = true; break }
+        if timer.elapsed_ms() > job.timeout_ms || !alive() { late = true; break }
         if n == 0 {
             if ended { break }
             ended = has_ended(mut p, pid)
@@ -83,7 +84,7 @@ pub fn run(job: Job) -> Output needs { pty.PtySys, std.os.Libc, std.sys.ProcSys,
     }
     // A program can close its output and go on working.
     while !late && !has_ended(mut p, pid) {
-        if timer.elapsed_ms() > job.timeout_ms { late = true } else { std.time.sleep(std.time.millis(10)) }
+        if timer.elapsed_ms() > job.timeout_ms || !alive() { late = true } else { std.time.sleep(std.time.millis(10)) }
     }
     end_group(pid)
     let end: End = match pty.Pty.kill_and_close(move p) {
