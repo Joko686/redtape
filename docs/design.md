@@ -74,3 +74,4 @@ A secret that a program prints in another form, such as Base64, is not recognise
 
 `--progress json` writes one JSON object per line to stderr with `event` (`started`, `step`,
 `finished`), `name`, `done`, `total` and `message`. The report of `--json` goes to stdout.
+[json.md](json.md) describes every field.

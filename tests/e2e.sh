@@ -106,4 +106,10 @@ check "a typo in the mark" 2 "$(native "$work/typo.md")"
 has "the typo is named" "unknown option 'tiemout'"
 if [ -e "$work/out/typo" ]; then fail "a command ran in spite of the typo"; else pass "nothing ran"; fi
 
+# The JSON report goes to stdout and the progress to stderr, one object per line.
+DEPLOY_TOKEN=test-token-123 "$build/redtape" check "$(native "$work/leak.md")" --path "$build" --json --progress json > "$work/report.json" 2> "$work/progress.txt"
+if [ $? = 1 ]; then pass "the JSON report keeps the exit code"; else fail "the JSON report changed the exit code"; fi
+if node tests/json.js "$work/report.json" "$work/progress.txt"; then pass "report and progress are valid"; else fail "report or progress are wrong"; fi
+if grep -qF token-123 "$work/report.json" "$work/progress.txt"; then fail "a secret is in the JSON output"; else pass "no secret in the JSON output"; fi
+
 exit $failed
