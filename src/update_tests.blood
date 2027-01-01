@@ -53,6 +53,17 @@ test "an image is shown once" {
     assert updated(new, [[]])? == new
 }
 
+test "a new image keeps apart from the text below" {
+    let old = "<!-- redtape image=a -->\n```\n$$ a\n```\n## Next\n"
+    assert updated(old, [[]])?.ends_with("</picture>\n\n## Next\n")
+}
+
+test "another image with a similar name is not the image" {
+    let block = "<!-- redtape image=demo -->\n```\n$$ a\n```\n"
+    for other in ["<img src=\"docs/demo-light.svg\">", "![](my-demo-light.svg)"] { assert updated("$other\n\n$block", [[]])?.contains("<picture>") }
+    for same in ["<img src=\"./demo-light.svg\">", "![](demo-light.svg)", "![](https://example.org/x/demo-light.svg?raw=true)"] { assert !updated("$same\n\n$block", [[]])?.contains("<picture>") }
+}
+
 test "whatever is printed, the text around it stays and a second update changes nothing" (seed: u64, mut random: std.Tape) {
     let head = "# T\n\n<!-- redtape -->\n```\n$$ a\nold\n"
     let tail = "```\nafter\n"
