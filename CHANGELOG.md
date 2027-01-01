@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [0.1.2]
 
 - `redtape update` keeps the `...` lines of a block that is out of date. Before, it replaced them with the
   full output, dates and paths included. When it is not clear what a `...` stands for now, nothing is

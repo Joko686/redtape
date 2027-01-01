@@ -1,7 +1,7 @@
 /// The window of redtape.
 Package {
     name: "redtape.gui"
-    version: "0.1.1"
+    version: "0.1.2"
     src: "src"
     entry: "redtape.gui.main"
     ffi: Ffi {}
