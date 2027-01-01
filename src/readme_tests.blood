@@ -118,3 +118,20 @@ test "any text is read or refused with a line that exists" (seed: u64, mut rando
     let line = try { parse(text)?; 1 } catch { BadMark { line, .. } => line }
     assert line >= 1 && line <= last
 }
+
+test "an image stays below the folder of the README" {
+    let o = options("animate=docs/demo-1.x", 1)?
+    assert o.image == "docs/demo-1.x" && o.animate
+    assert !options("image=a", 1)?.animate
+    for path in ["../a", "a/../b", "/a", "C:/a", "a\\b", ".git/hooks/a", "a//b", "", "a\"b", "a/"] {
+        let r = try options("image=$path", 1)
+        assert r is .Err(_)
+    }
+}
+
+test "two images for one block, or one for two blocks, are an error" {
+    let both = try options("image=a animate=b", 4)
+    assert both == .Err(BadMark { line: 4, why: "a block has one image, so use image= or animate= once" })
+    let twice = try parse("<!-- redtape image=a -->\n```\n$$ x\n```\n<!-- redtape image=a -->\n```\n$$ y\n```\n")
+    assert twice is .Err(BadMark { line: 5, .. })
+}

@@ -13,6 +13,9 @@ pub struct Options {
     width: u64 = 80
     shell: str = ""
     ignore: Vec<Vary> = []
+    /// Where the images of the block belong, without `-light.svg` and `-dark.svg`. Empty for none.
+    image: str = ""
+    animate: bool = false
 }
 
 /// One command and the output the README shows for it. `from..to` are the bytes of that
@@ -27,12 +30,14 @@ pub struct Command {
     to: u64
 }
 
-/// A marked block. `indent` is how far its fence is indented, as inside a list.
+/// A marked block. `indent` is how far its fence is indented, as inside a list. `end` is the
+/// byte after its last line.
 pub struct Block {
     line: u64
     options: Options
     commands: Vec<Command>
     indent: str
+    end: u64
 }
 
 /// A command that is shown but not marked, so it never runs.
@@ -170,10 +175,30 @@ pub fn options(text: str, line: u64) -> Options fails { BadMark } {
                     if !o.ignore.contains(v) { o.ignore.push(v) }
                 }
             }
+            "image" | "animate" => {
+                if !o.image.is_empty() { fail BadMark { line, why: "a block has one image, so use image= or animate= once" } }
+                if !is_inside(value) { fail BadMark { line, why: "'$value' must be a path below the folder of the README, such as docs/demo" } }
+                o.image = value
+                o.animate = word[0..eq] == "animate"
+            }
             _ => fail BadMark { line, why: "unknown option '${word[0..eq]}'" },
         }
     }
     o
+}
+
+/// Whether an image path stays below the folder of the README and needs no quoting in HTML.
+priv fn is_inside(path: str) -> bool {
+    for part in path.split("/") {
+        // Also refuses `..`, hidden folders such as `.git` and an absolute path.
+        if part.is_empty() || part.byte(0) == '.' { return false }
+        for i in 0..part.len() {
+            let b = part.byte(i)
+            let letter = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+            if !letter && b != '-' && b != '_' && b != '.' { return false }
+        }
+    }
+    true
 }
 
 /// `line` without the indentation of its block.
@@ -207,6 +232,7 @@ pub fn parse(text: str) -> Readme fails { BadMark } {
         if mark is .Some(m) {
             if end == lines.len() { fail BadMark { line: first, why: "the code block is never closed" } }
             let o = options(m, i)?
+            if !o.image.is_empty() && out.blocks.any({ b => b.options.image == o.image }) { fail BadMark { line: i, why: "another block already draws ${o.image}" } }
             out.blocks.push(block_of(lines, first, end, open.indent, move o)?)
         } else {
             for k in first..end {
@@ -252,5 +278,5 @@ priv fn block_of(lines: Vec<Line>, first: u64, end: u64, indent: u64, move optio
     }
     if commands.is_empty() { fail BadMark { line: first, why: "the marked block is empty" } }
     let fence = lines[first - 1].text
-    Block { line: first, options, commands, indent: fence[0..indent].clone() }
+    Block { line: first, options, commands, indent: fence[0..indent].clone(), end: lines[end].next }
 }
