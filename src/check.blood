@@ -32,13 +32,15 @@ pub fn all(readme: redtape.readme.Readme, dirs: Vec<str>) -> Vec<Result>
     let out: Vec<Result> = []
     for b in readme.blocks {
         let folder = redtape.folder.create()?
+        let mask = redtape.mask.from_env(folder.path)
         for c in b.commands {
             let job = job_of(c, b.options, folder.path.clone(), env.clone())
-            let result = Result { text: c.text.clone(), line: c.line, verdict: .Current, rows: [], timeout_ms: b.options.timeout_ms }
+            let result = Result { text: mask.text(c.text), line: c.line, verdict: .Current, rows: [], timeout_ms: b.options.timeout_ms }
             let ran = try redtape.run.run(job)
             match move ran {
                 .Ok(o) => {
-                    result.verdict = judge(c, b.options, o)
+                    o.rows = mask.rows(o.rows)
+                    result.verdict = judge([mask.text(l) for l in c.expected], b.options, o)
                     result.rows = o.rows
                 },
                 .Err(e) => result.verdict = .NotStarted { why: if e.kind is .NotFound { "there is no such program" } else { "${e.kind}" } },
@@ -76,10 +78,10 @@ priv fn job_of(c: redtape.readme.Command, o: redtape.readme.Options, move folder
 }
 
 /// The end counts more than the output: a command that failed has no output worth comparing.
-priv fn judge(c: redtape.readme.Command, o: redtape.readme.Options, got: redtape.run.Output) -> Verdict {
+priv fn judge(expected: Vec<str>, o: redtape.readme.Options, got: redtape.run.Output) -> Verdict {
     if got.end != redtape.run.End.Exit(o.exit) { return .WrongEnd { end: got.end, want: o.exit } }
     if got.cut { return .TooLong }
-    let changes = redtape.compare.lines(c.expected, [r.text() for r in got.rows], o.ignore.view_of())
+    let changes = redtape.compare.lines(expected, [r.text() for r in got.rows], o.ignore.view_of())
     if redtape.compare.is_same(changes) { .Current } else { .Outdated { changes } }
 }
 
