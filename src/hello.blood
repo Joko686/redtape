@@ -1,0 +1,8 @@
+/// The program in the example of the README (docs/example).
+namespace redtape.hello
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let name = std.os.args().get_cloned(0) ?? "--version"
+    std.sys.Stdio.write_out(if name == "--version" { "hello 2.0.0\n" } else { "Hello $name, nice to see you!\n" })?
+    0
+}

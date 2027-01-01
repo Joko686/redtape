@@ -16,6 +16,8 @@ pub struct Options {
     /// Where the images of the block belong, without `-light.svg` and `-dark.svg`. Empty for none.
     image: str = ""
     animate: bool = false
+    /// Folder whose content every run starts with. Empty for an empty folder.
+    files: str = ""
 }
 
 /// One command and the output the README shows for it. `from..to` are the bytes of that
@@ -178,8 +180,13 @@ pub fn options(text: str, line: u64) -> Options fails { BadMark } {
             "image" | "animate" => {
                 if !o.image.is_empty() { fail BadMark { line, why: "a block has one image, so use image= or animate= once" } }
                 if !is_inside(value) { fail BadMark { line, why: "'$value' must be a path below the folder of the README, such as docs/demo" } }
-                o.image = value
+                // Both files get an ending of their own.
+                o.image = if value.ends_with(".svg") { value[0..value.len() - 4].clone() } else { value }
                 o.animate = word[0..eq] == "animate"
+            }
+            "files" => {
+                if !is_inside(value) { fail BadMark { line, why: "'$value' must be a folder below the folder of the README, such as docs/demo" } }
+                o.files = value
             }
             _ => fail BadMark { line, why: "unknown option '${word[0..eq]}'" },
         }

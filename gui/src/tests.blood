@@ -44,7 +44,7 @@ priv fn shown(s: State, width: f32) -> str {
 
 test "the commands are listed before anything runs" {
     let t = shown(ready()?, 1_000.0)
-    assert t.contains("2 commands are marked and will run in an empty folder. 1 other is not marked and stays untouched.")
+    assert t.contains("2 commands are marked and will run in a new folder. 1 other is not marked and stays untouched.")
     assert t.contains("Check README") && t.contains("tool --version") && t.contains("tool list")
     assert !t.contains("tool rm") && !t.contains("Update README")
 }

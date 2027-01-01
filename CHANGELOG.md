@@ -3,7 +3,8 @@
 ## [0.1.0]
 
 - `redtape check` runs the marked commands of a README and shows every line that differs. Commands
-  run without a shell, in an empty folder, with a time limit and without the caller's secrets.
+  run without a shell, in an empty folder, with a time limit and without the caller's secrets. `files=` starts them with a copy of
+  an example folder.
 - `redtape update` writes the new output after asking and leaves every other byte alone.
 - `redtape image` and the marks `image=` and `animate=` draw the terminal as SVG, light and dark,
   from the same run.

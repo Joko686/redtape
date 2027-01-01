@@ -30,6 +30,7 @@ Options go into the mark:
 | `ignore=date,duration` | Parts that may differ, see below. | none |
 | `shell=sh` | Run the line through a shell. | no shell |
 | `width=100` | Columns of the terminal. | `80` |
+| `files=docs/demo` | Start with a copy of what is in this folder instead of an empty one. | none |
 | `image=docs/demo` | Keep an image of the block in `docs/demo-light.svg` and `docs/demo-dark.svg`. | none |
 | `animate=docs/demo` | The same, but the commands are typed and their output follows. | none |
 
@@ -37,7 +38,8 @@ An unknown option is an error, so a typo cannot switch a check off.
 
 ## Running
 
-- Every block gets a new, empty folder. Commands of one block share it, in order. The folder
+- Every block gets a new, empty folder, or with `files=` a copy of an example folder with up to
+  1000 files and no links. Commands of one block share it, in order. The folder
   is removed afterwards.
 - A command gets a real terminal (a pseudo-terminal on Linux and macOS, ConPTY on Windows),
   so programs print what a reader would see, colours included.
