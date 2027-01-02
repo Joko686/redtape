@@ -7,11 +7,12 @@ namespace redtape.vary
 pub fn hide(line: str, kinds: [redtape.readme.Vary]) -> str {
     let s = line.clone()
     // The longest forms first: a UUID can look like a hash, a date contains numbers, and a duration
-    // is a number with a unit.
+    // or a size is a number with a unit.
     if has(kinds, .Uuid) { s = each(s, "<uuid>", uuid_at) }
     if has(kinds, .Date) { s = each(s, "<date>", date_at) }
     if has(kinds, .Time) { s = each(s, "<time>", time_at) }
     if has(kinds, .Duration) { s = each(s, "<duration>", duration_at) }
+    if has(kinds, .Size) { s = each(s, "<size>", size_at) }
     if has(kinds, .Hex) { s = each(s, "<hex>", hex_at) }
     if has(kinds, .Number) { s = each(s, "<number>", number_at) }
     s
@@ -127,6 +128,26 @@ priv fn one_duration(s: str, at: u64) -> u64 {
     0
 }
 
+/// An amount of data, such as `12KB`, `1.5MiB`, `3 GB` or `512 bytes`, and `4.0K` as ls and du write it.
+priv fn size_at(s: str, at: u64) -> u64 {
+    let d = digits_at(s, at)
+    if d == 0 { return 0 }
+    let gap = if at + d < s.len() && s.byte(at + d) == ' ' { 1u64 } else { 0 }
+    let from = at + d + gap
+    let end = std.text.skip_bytes(s, from) { b => is_word(b) }
+    let unit = s[from..end].clone()
+    let known = match unit {
+        "B" | "byte" | "bytes" => true,
+        // With a space it would more likely be a word. A small m is a minute or a meter.
+        "k" | "K" | "M" | "G" | "T" | "P" => gap == 0,
+        _ => match std.text.ascii_lower_str(unit) {
+            "kb" | "mb" | "gb" | "tb" | "pb" | "kib" | "mib" | "gib" | "tib" | "pib" => true,
+            _ => false,
+        },
+    }
+    if known { end - at } else { 0 }
+}
+
 /// `0190163d-8694-739b-aea5-966c26f8ad91`, in either case.
 priv fn uuid_at(s: str, at: u64) -> u64 {
     if at + 36 > s.len() { return 0 }
@@ -172,6 +193,16 @@ test "numbers and hashes" {
     assert hide("1,024 files, 7 new, v2", [.Number]) == "<number>files,<number>new, v2"
     assert hide("85c4295 Fix decade at 0x7ff", [.Hex]) == "<hex>Fix decade at<hex>"
     assert hide("defaced facade", [.Hex]) == "defaced facade"
+}
+
+test "sizes, whatever their unit" {
+    for d in ["12KB", "1.5MiB", "3 GB", "512 B", "0 bytes", "1 byte", "1,024 bytes", "12.3 kB", "7 kb", "4.0K", "20k", "1.1M", "2TiB", "5PB"] {
+        assert hide("wrote $d.", [.Size]) == "wrote<size>."
+        assert hide("$d/s", [.Duration, .Size, .Number, .Hex]) == "<size>/s"
+    }
+    for line in ["5 K", "3 M", "5m", "12 files", "1.5", "x12KB", "12KBs", "KB", "5 iB", "4KiBi"] { assert hide(line, [.Size]) == line }
+    // The unit grows with the value.
+    assert hide("  999 B  a.txt", [.Size]) == hide("1.2 KB  a.txt", [.Size])
 }
 
 test "a UUID in either case, as a whole" {
