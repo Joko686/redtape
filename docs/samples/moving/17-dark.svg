@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="372" height="128" viewBox="0 0 372 128" role="img" xml:space="preserve">
+<title>Terminal: fixture args one &quot;two words&quot;</title>
+<style>
+text{font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono','Liberation Mono',monospace;white-space:pre}
+path{shape-rendering:crispEdges}
+.c0{fill:#e6edf3}
+.c1{fill:#8d96a0}
+.t{transform:translateX(372px)}
+@media (prefers-reduced-motion:no-preference){
+.l1{animation:l1 6635ms step-end infinite}@keyframes l1{0%{opacity:0}20.195%,to{opacity:1}}
+.l2{animation:l2 6635ms step-end infinite}@keyframes l2{0%{opacity:0}37.905%,to{opacity:1}}
+.l3{animation:l3 6635ms step-end infinite}@keyframes l3{0%{opacity:0}38.809%,to{opacity:1}}
+.t0{animation:t0 6635ms linear infinite}@keyframes t0{0%{transform:none;animation-timing-function:step-end}5.275%{transform:none;animation-timing-function:steps(18)}20.195%{transform:translateX(151.2px);animation-timing-function:step-end}25.470%,to{transform:translateX(372px)}}
+.t1{animation:t1 6635ms linear infinite}@keyframes t1{0%{transform:translateX(372px);animation-timing-function:step-end}20.195%{transform:none;animation-timing-function:step-end}20.195%{transform:none;animation-timing-function:steps(15)}32.629%{transform:translateX(126px);animation-timing-function:step-end}37.905%,to{transform:translateX(372px)}}
+}
+</style>
+<rect x="0.5" y="0.5" width="371" height="127" rx="7.5" fill="#0d1117"/>
+<g class="l0"><text class="c1" x="18" y="33">$</text><text class="c0" x="34.8" y="33" textLength="151.2">fixture args one \</text></g>
+<g class="t t0"><path fill="#0d1117" d="M34.8 16h372v24h-372z"/><path class="c0" d="M34.8 19h8.4v18h-8.4z"/></g>
+<g class="l1"><text class="c0" x="51.6" y="57" textLength="92.4">&quot;two words&quot;</text></g>
+<g class="t t1"><path fill="#0d1117" d="M18 40h372v24h-372z"/><path class="c0" d="M18 43h8.4v18h-8.4z"/></g>
+<g class="l2"><text class="c0" x="18" y="81" textLength="42">[one]</text></g>
+<g class="l3"><text class="c0" x="18" y="105" textLength="92.4">[two words]</text></g>
+<rect x="0.5" y="0.5" width="371" height="127" rx="7.5" fill="none" stroke="#30363d"/>
+</svg>

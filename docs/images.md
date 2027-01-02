@@ -51,6 +51,7 @@ names the `-light.svg` file. GitHub picks the file that fits the reader's colour
 - Text stays text, so it is sharp at every size. The reader's own monospace font is used, and
   every piece of text is placed on the grid of the terminal, so columns line up in any font.
 - Boxes, lines and blocks are shapes. They join without gaps.
+- A command over several lines keeps its lines. An animation types one after the other.
 - The 16 terminal colours have one set per theme. Other colours stay as they are unless they could
   not be read on their background; then they are made darker or lighter until the contrast is 4.5.
 - The same output gives the same bytes on Linux, macOS and Windows. The timing of an animation

@@ -1,9 +1,11 @@
 /// Draws commands and their output as an SVG image. The same input always gives the same bytes.
 namespace redtape.svg
 
-/// A command and what it printed.
+/// A command and what it printed. One over several lines also has these `lines`, which are drawn
+/// instead.
 pub struct Shot {
     command: str
+    lines: Vec<str> = []
     rows: Vec<redtape.run.Row>
 }
 
@@ -46,7 +48,7 @@ pub struct Line {
     cells: Vec<Cell>
     /// Belongs to a command, so the animation types it.
     typed: bool
-    /// The line starts with a prompt.
+    /// The line starts with a prompt. A typed line without one goes on with the line above.
     prompt: bool
 }
 
@@ -127,8 +129,13 @@ pub fn layout(shots: Vec<Shot>, theme: redtape.colour.Theme, width: u64) -> (Vec
     let out: Vec<Line> = []
     for shot in shots {
         let cells: Vec<Cell> = [Cell { text: "$$", cols: 1, ink: PROMPT }, Cell { text: " ", cols: 1, ink: TEXT }]
-        push_cells(mut cells, shot.command, TEXT)
-        wrap(mut out, cells, width, true)
+        push_cells(mut cells, if shot.lines.is_empty() { shot.command.clone() } else { shot.lines[0].clone() }, TEXT)
+        wrap(mut out, cells, width, true, true)
+        for i in 1..shot.lines.len() {
+            let more: Vec<Cell> = []
+            push_cells(mut more, shot.lines[i], TEXT)
+            wrap(mut out, more, width, true, false)
+        }
         for row in shot.rows {
             let cells: Vec<Cell> = []
             for span in row.spans {
@@ -138,7 +145,7 @@ pub fn layout(shots: Vec<Shot>, theme: redtape.colour.Theme, width: u64) -> (Vec
             }
             // Spaces at the end count only when they have a background.
             while !cells.is_empty() && cells[cells.len() - 1].text == " " && inks[cells[cells.len() - 1].ink].back.is_none() { cells.truncate(cells.len() - 1) }
-            wrap(mut out, cells, width, false)
+            wrap(mut out, cells, width, false, false)
         }
     }
     (move out, move inks)
@@ -161,8 +168,8 @@ priv fn push_cells(mut cells: Vec<Cell>, text: str, ink: u64) {
     }
 }
 
-priv fn wrap(mut out: Vec<Line>, cells: Vec<Cell>, width: u64, typed: bool) {
-    let line = Line { cells: [], typed, prompt: typed }
+priv fn wrap(mut out: Vec<Line>, cells: Vec<Cell>, width: u64, typed: bool, prompt: bool) {
+    let line = Line { cells: [], typed, prompt }
     let cols = 0u64
     for c in cells {
         if cols + c.cols > width && !line.cells.is_empty() {

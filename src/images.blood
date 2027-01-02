@@ -34,7 +34,7 @@ pub fn draw(readme: redtape.readme.Readme, results: Vec<redtape.check.Result>, w
         let failed = false
         for i in next..next + b.commands.len() {
             failed = failed || redtape.check.reason(results[i]).is_some()
-            shots.push(redtape.svg.Shot { command: results[i].text.clone(), rows: [r.clone() for r in results[i].rows] })
+            shots.push(redtape.svg.Shot { command: results[i].text.clone(), lines: results[i].lines.clone(), rows: [r.clone() for r in results[i].rows] })
         }
         next += b.commands.len()
         if failed { continue }

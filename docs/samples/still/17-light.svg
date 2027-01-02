@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="372" height="128" viewBox="0 0 372 128" role="img" xml:space="preserve">
+<title>Terminal: fixture args one &quot;two words&quot;</title>
+<style>
+text{font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono','Liberation Mono',monospace;white-space:pre}
+path{shape-rendering:crispEdges}
+.c0{fill:#1f2328}
+.c1{fill:#59636e}
+</style>
+<rect x="0.5" y="0.5" width="371" height="127" rx="7.5" fill="#ffffff"/>
+<text class="c1" x="18" y="33">$</text><text class="c0" x="34.8" y="33" textLength="151.2">fixture args one \</text>
+<text class="c0" x="51.6" y="57" textLength="92.4">&quot;two words&quot;</text>
+<text class="c0" x="18" y="81" textLength="42">[one]</text>
+<text class="c0" x="18" y="105" textLength="92.4">[two words]</text>
+<rect x="0.5" y="0.5" width="371" height="127" rx="7.5" fill="none" stroke="#d1d9e0"/>
+</svg>

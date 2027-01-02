@@ -104,8 +104,8 @@ test "a command goes on after a backslash" {
     let c = parse(text)?.blocks[0].commands
     assert c.len() == 2 && c[0].text == "tool build --release --name 'a b'"
     assert c[0].words == ["tool", "build", "--release", "--name", "a b"]
-    assert c[0].line == 3 && c[0].height == 3 && c[0].expected == ["out"]
-    assert text[c[0].from..c[0].to] == "out\n" && c[1].line == 7 && c[1].height == 1
+    assert c[0].line == 3 && c[0].lines == ["tool build \\", "    --release \\", "    --name 'a b'"] && c[0].expected == ["out"]
+    assert text[c[0].from..c[0].to] == "out\n" && c[1].line == 7 && c[1].lines.is_empty()
 }
 
 test "a continued command inside a list, with Windows line endings and without output" {

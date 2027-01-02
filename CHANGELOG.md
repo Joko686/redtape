@@ -8,6 +8,8 @@
   ran, the next one counted as output and `redtape update` could replace it. Without `shell=` the backslash
   needs a space before it, so that Windows paths such as `C:\x\` still work; `tool src\` is an error. With
   `shell=cmd`, `shell=pwsh` and `shell=powershell` a backslash does not continue a line.
+- `redtape list`, the report and the images show such a command over several lines, as the README does. In the
+  JSON report `command` is one line.
 
 ### Values that may vary
 

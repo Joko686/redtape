@@ -13,7 +13,8 @@ failed    tests/outdated.md:10  fixture hang
             waiting
 failed    tests/outdated.md:12  no-such-program --help
           cannot be started: there is no such program
-outdated  tests/outdated.md:17  fixture args one two
+outdated  tests/outdated.md:17  fixture args one \
+                                    two
                  [one]
             20 - [old]
                + [two]

@@ -14,6 +14,12 @@ pub fn text(s: str) -> str {
     out
 }
 
+/// A command as `text` shows it. One with several `lines` keeps them, `indent` columns to the right.
+pub fn command(whole: str, lines: Vec<str>, indent: u64) -> str {
+    if lines.is_empty() { return text(whole) }
+    std.text.join([text(l) for l in lines], "\n${std.text.repeat(" ", indent)}")
+}
+
 priv fn hex(n: u64) -> str {
     let digit: str = std.text.from_scalar(std.enc.hex_digit_lower(n % 16).to_u32())
     if n < 16 { digit } else { "${hex(n / 16)}$digit" }
@@ -22,6 +28,11 @@ priv fn hex(n: u64) -> str {
 test "characters a terminal obeys are written out" {
     assert text("rm x\r\x1b[2Kls") == "rm x\\u{d}\\u{1b}[2Kls"
     assert text("a\u{202e}b") == "a\\u{202e}b"
+}
+
+test "a command over several lines lines up" {
+    assert command("a b", [], 4) == "a b"
+    assert command("a b", ["a \\", "  b\r"], 4) == "a \\\n      b\\u{d}"
 }
 
 test "everything else stays" {
