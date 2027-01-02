@@ -12,6 +12,26 @@ $ fixture colour
 green bold red plain
 ```
 
+A command can go on in the next line, with and without a shell:
+
+<!-- redtape -->
+```console
+$ fixture args one \
+    "two words" \
+    three
+[one]
+[two words]
+[three]
+```
+
+<!-- redtape shell=sh -->
+```console
+$ fixture args one \
+    two | sort -r
+[two]
+[one]
+```
+
 Commands of one block share a folder, and it starts empty:
 
 <!-- redtape -->

@@ -11,3 +11,11 @@ $ fixture hang
 waiting
 $ no-such-program --help
 ```
+
+<!-- redtape -->
+```console
+$ fixture args one \
+    two
+[one]
+[old]
+```

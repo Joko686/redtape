@@ -31,6 +31,11 @@ test "Windows line endings and indentation stay" {
     assert updated(old, [["2", "", "3"]])? == "- x\r\n\r\n  <!-- redtape -->\r\n  ```\r\n  $$ a\r\n  2\r\n\r\n  3\r\n  ```\r\n"
 }
 
+test "a command over several lines stays and its output changes" {
+    let old = "<!-- redtape -->\r\n```\r\n$$ a \\  \r\n    --b \\\r\n\t--c\r\nkeep\r\nold\r\n$$ d \\\r\n  e\r\n```\r\n"
+    assert updated(old, [["keep", "new"], ["more"]])? == old.replace("old", "new").replace("  e\r\n", "  e\r\nmore\r\n")
+}
+
 test "a value that may vary stays when another line changes" {
     let old = "<!-- redtape ignore=number -->\n```\n$$ a\ntook 5\nold\n```\n"
     assert updated(old, [["took 9", "new"]])? == "<!-- redtape ignore=number -->\n```\n$$ a\ntook 5\nnew\n```\n"

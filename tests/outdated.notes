@@ -3,3 +3,4 @@
 ::error file=tests/outdated.md,line=8,title=redtape::fixture exit 4%0Aended with exit code 4, the README expects exit code 0
 ::error file=tests/outdated.md,line=10,title=redtape::fixture hang%0Adid not end within 1 s
 ::error file=tests/outdated.md,line=12,title=redtape::no-such-program --help%0Acannot be started: there is no such program
+::error file=tests/outdated.md,line=17,title=redtape::fixture args one two%0A- [old]%0A+ [two]
