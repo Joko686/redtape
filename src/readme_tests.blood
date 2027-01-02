@@ -94,6 +94,8 @@ test "a marked block must be complete" {
 test "a line that needs a shell is refused, unless the mark names one" {
     let block = "```\n$$ a | b\n```\n"
     assert why_of("<!-- redtape -->\n$block") == (3, "'|' needs a shell, add shell=sh to the mark or put it in single quotes")
+    assert why_of("<!-- redtape -->\n```\n$$ ls ~/x\n```\n").1.starts_with("'~' needs a shell, add shell=sh ")
+    assert why_of("<!-- redtape -->\n```\n$$ touch {a,b}\n```\n").1.starts_with("'{' needs a shell, add shell=bash ")
     let c = parse("<!-- redtape shell=sh -->\n$block")?.blocks[0].commands
     assert c[0].text == "a | b" && c[0].words.is_empty()
     assert why_of("<!-- redtape -->\n```\n$$ # only a comment\n```\n").0 == 3

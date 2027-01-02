@@ -327,7 +327,8 @@ priv fn words_of(text: str, line: u64) -> Vec<str> fails { BadMark } {
         words
     } catch {
         redtape.words.Error.OpenQuote => fail BadMark { line, why: "a quote is never closed" },
-        redtape.words.Error.NeedsShell { sign } => fail BadMark { line, why: "'$sign' needs a shell, add shell=sh to the mark or put it in single quotes" },
+        // The sh of many systems does not know lists in braces.
+        redtape.words.Error.NeedsShell { sign } => fail BadMark { line, why: "'$sign' needs a shell, add shell=${if sign == "{" { "bash" } else { "sh" }} to the mark or put it in single quotes" },
         _ => ?,
     }
 }
