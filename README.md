@@ -71,7 +71,7 @@ Options go into the comment:
 | --- | --- |
 | `timeout=30s` | End the command after this time. Default: 10 seconds |
 | `exit=1` | The exit code the command must have. Default: 0 |
-| `ignore=date,duration` | Parts that may differ: `date`, `time`, `duration`, `number`, `hex`, `uuid` |
+| `ignore=date,duration` | Parts that may differ: `date`, `time`, `duration`, `number`, `hex`, `uuid`, `size` |
 | `files=docs/example` | Start with a copy of these files instead of an empty folder |
 | `shell=sh` | Run the line through a shell, for pipes and variables |
 | `width=100` | Columns of the terminal. Default: 80 |
