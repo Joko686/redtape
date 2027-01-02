@@ -70,6 +70,13 @@ test "every option is read" {
     assert options("timeout=2m", 1)?.timeout_ms == 120_000
 }
 
+test "every kind of value has a name" {
+    for (name, kind) in [("date", Vary.Date), ("time", Vary.Time), ("duration", Vary.Duration), ("number", Vary.Number), ("hex", Vary.Hex), ("uuid", Vary.Uuid)] {
+        assert options("ignore=$name", 1)?.ignore == [kind]
+        assert why_of("<!-- redtape ignore=x -->\n```\n$$ a\n```\n").1.contains(name)
+    }
+}
+
 test "a wrong option is an error that names it" {
     for word in ["timeot=3s", "timeout", "timeout=3", "timeout=0s", "timeout=99999999999999999999s", "timeout=61m", "exit=256", "exit=x", "width=5", "shell=fish", "ignore=dates", "ignore="] {
         let bad = try options(word, 7)

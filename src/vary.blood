@@ -6,7 +6,9 @@ namespace redtape.vary
 /// part go with it: programs fill up a shorter value with them, as in `[  5%]` and `[100%]`.
 pub fn hide(line: str, kinds: [redtape.readme.Vary]) -> str {
     let s = line.clone()
-    // The longest forms first: a date contains numbers, and a duration is a number with a unit.
+    // The longest forms first: a UUID can look like a hash, a date contains numbers, and a duration
+    // is a number with a unit.
+    if has(kinds, .Uuid) { s = each(s, "<uuid>", uuid_at) }
     if has(kinds, .Date) { s = each(s, "<date>", date_at) }
     if has(kinds, .Time) { s = each(s, "<time>", time_at) }
     if has(kinds, .Duration) { s = each(s, "<duration>", duration_at) }
@@ -125,6 +127,17 @@ priv fn one_duration(s: str, at: u64) -> u64 {
     0
 }
 
+/// `0190163d-8694-739b-aea5-966c26f8ad91`, in either case.
+priv fn uuid_at(s: str, at: u64) -> u64 {
+    if at + 36 > s.len() { return 0 }
+    for k in 0..36 {
+        let b = s.byte(at + k)
+        let dash = k == 8 || k == 13 || k == 18 || k == 23
+        if !(if dash { b == '-' } else { std.text.is_ascii_hexdigit(b) }) { return 0 }
+    }
+    if ends(s, at + 36) { 36 } else { 0 }
+}
+
 /// A hash or address: at least 7 hexadecimal digits with a digit among them, or `0x` and any.
 priv fn hex_at(s: str, at: u64) -> u64 {
     let start = if std.text.matches_at(s, at, "0x") { at + 2 } else { at }
@@ -159,6 +172,16 @@ test "numbers and hashes" {
     assert hide("1,024 files, 7 new, v2", [.Number]) == "<number>files,<number>new, v2"
     assert hide("85c4295 Fix decade at 0x7ff", [.Hex]) == "<hex>Fix decade at<hex>"
     assert hide("defaced facade", [.Hex]) == "defaced facade"
+}
+
+test "a UUID in either case, as a whole" {
+    for id in ["0190163d-8694-739b-aea5-966c26f8ad91", "00000000-0000-0000-0000-000000000000", "F81D4FAE-7DEC-11D0-A765-00A0C91E6BF6"] {
+        assert hide("id={$id}, new", [.Uuid]) == "id={<uuid>}, new"
+        // Its parts look like numbers and hashes.
+        assert hide("urn:uuid:$id", [.Number, .Hex, .Uuid]) == "urn:uuid:<uuid>"
+        for bad in ["${id}0", "x$id", id[1..36].clone(), id.replace("-", "_")] { assert hide(bad, [.Uuid]) == bad }
+    }
+    assert hide("0190163g-8694-739b-aea5-966c26f8ad91", [.Uuid]) == "0190163g-8694-739b-aea5-966c26f8ad91"
 }
 
 test "only what is asked for is hidden, and text outside ASCII survives" {

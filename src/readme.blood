@@ -3,7 +3,7 @@ namespace redtape.readme
 
 /// A part of the output whose value may change from run to run.
 @derive(Copy, Eq, Show)
-pub enum Vary { Date, Time, Duration, Number, Hex }
+pub enum Vary { Date, Time, Duration, Number, Hex, Uuid }
 
 /// What the mark of a block asks for.
 @derive(Eq)
@@ -178,6 +178,9 @@ priv fn millis_of(s: str) -> Option<u64> {
     if n is .Some(v) && v > 0 && v <= 3_600_000 / unit { .Some(v * unit) } else { .None }
 }
 
+/// The names that `vary_of` knows.
+const VARIES: Vec<str> = ["date", "time", "duration", "number", "hex", "uuid"]
+
 priv fn vary_of(name: str) -> Option<Vary> {
     match name {
         "date" => .Some(.Date),
@@ -185,6 +188,7 @@ priv fn vary_of(name: str) -> Option<Vary> {
         "duration" => .Some(.Duration),
         "number" => .Some(.Number),
         "hex" => .Some(.Hex),
+        "uuid" => .Some(.Uuid),
         _ => .None,
     }
 }
@@ -221,7 +225,7 @@ pub fn options(text: str, line: u64) -> Options fails { BadMark } {
             }
             "ignore" => {
                 for name in value.split(",") {
-                    let .Some(v) = vary_of(name) else { fail BadMark { line, why: "cannot ignore '$name', known are date, time, duration, number and hex" } }
+                    let .Some(v) = vary_of(name) else { fail BadMark { line, why: "cannot ignore '$name', known are ${std.text.join(VARIES, ", ")}" } }
                     if !o.ignore.contains(v) { o.ignore.push(v) }
                 }
             }
