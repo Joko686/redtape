@@ -30,8 +30,8 @@ An entry of `commands`:
 
 | Field | Meaning |
 | --- | --- |
-| `line` | Line of the command in the README, counted from 1 |
-| `command` | The command without its prompt |
+| `line` | Line of the command in the README, counted from 1. Its first line, if it has several |
+| `command` | The command without its prompt, always in one line |
 | `status` | `current`, `outdated` (the output differs) or `failed` (wrong exit code, time limit, not started, too much output) |
 | `reason` | Why it failed, otherwise `null` |
 | `changes` | The difference, only for `outdated` |

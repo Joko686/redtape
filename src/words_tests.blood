@@ -49,3 +49,8 @@ test "a backslash at the end reads on, unless it belongs to a path, a quote or a
     assert !goes_on("a \\\\", true) && goes_on("a \\\\\\", true)
     assert goes_on("echo it\\'s \\", true)
 }
+
+test "joined lines have the words of both" {
+    assert join("a \\", "    --b  ") == "a --b" && join("a\\", "\tb") == "a b" && join("a\\", "b") == "ab"
+    assert join("a \\", "b \\") == "a b \\"
+}

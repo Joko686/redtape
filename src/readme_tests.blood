@@ -99,9 +99,39 @@ test "a line that needs a shell is refused, unless the mark names one" {
     assert why_of("<!-- redtape -->\n```\n$$ # only a comment\n```\n").0 == 3
 }
 
-test "a command that goes on after a backslash is refused" {
-    for (mark, line) in [("", "tool build \\"), ("", "tool build \\  "), ("", "tool --with=a,\\"), (" shell=sh", "tool build \\"), (" shell=bash", "tool C:\\x\\")] {
-        let (at, why) = why_of("<!-- redtape$mark -->\n```\n$$ $line\n    --release\n```\n")
+test "a command goes on after a backslash" {
+    let text = "<!-- redtape -->\n```\n$$ tool build \\\n    --release \\  \n\t--name 'a b'\nout\n$$ next\n```\n"
+    let c = parse(text)?.blocks[0].commands
+    assert c.len() == 2 && c[0].text == "tool build --release --name 'a b'"
+    assert c[0].words == ["tool", "build", "--release", "--name", "a b"]
+    assert c[0].line == 3 && c[0].height == 3 && c[0].expected == ["out"]
+    assert text[c[0].from..c[0].to] == "out\n" && c[1].line == 7 && c[1].height == 1
+}
+
+test "a continued command inside a list, with Windows line endings and without output" {
+    let text = "- x\r\n\r\n  <!-- redtape -->\r\n  ```\r\n  $$ a \\\r\n  b\r\n  ```\r\n"
+    let c = parse(text)?.blocks[0].commands[0].clone()
+    assert c.text == "a b" && c.expected.is_empty() && text[c.from..text.len()] == "  ```\r\n"
+}
+
+test "a shell gets a continued line as it would read it" {
+    for (first, next, want) in [("a \\", "  | b", "a | b"), ("a x\\", "y", "a xy"), ("a x\\", "  y", "a x y"), ("a x\\ \\", "  y", "a x\\  y"), ("a C:\\x\\", "y", "a C:\\xy")] {
+        let c = parse("<!-- redtape shell=sh -->\n```\n$$ $first\n$next\nout\n```\n")?.blocks[0].commands[0].clone()
+        assert c.text == want && c.expected == ["out"]
+    }
+}
+
+test "a backslash that nothing follows is an error" {
+    for next in ["", "\n", "$$ b\n", "> b\n"] {
+        let (at, why) = why_of("<!-- redtape shell=sh -->\n```\n$$ a \\\n$next```\n")
+        assert at == (if next == "> b\n" { 4u64 } else { 3 }) && !why.is_empty()
+    }
+}
+
+test "without a shell a backslash right behind a name is refused" {
+    // It could be a folder, and then the next line is already output.
+    for line in ["tool src\\", "tool --with=a,\\"] {
+        let (at, why) = why_of("<!-- redtape -->\n```\n$$ $line\nx\n```\n")
         assert at == 3 && why.contains("'\\' at the end")
     }
 }

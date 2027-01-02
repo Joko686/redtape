@@ -87,10 +87,10 @@ priv fn command(r: redtape.check.Result) -> Command {
             for c in changes {
                 match c {
                     .Same { text } => out.changes.push(Change { kind: "same", line: .None, text: text.clone() }),
-                    .Missing { line, text } => out.changes.push(Change { kind: "readme", line: .Some(r.line + 1 + line), text: text.clone() }),
+                    .Missing { line, text } => out.changes.push(Change { kind: "readme", line: .Some(redtape.check.output_line(r) + line), text: text.clone() }),
                     .Added { text } => out.changes.push(Change { kind: "printed", line: .None, text: text.clone() }),
                     .Rest { lines, .. } => for l in lines { out.changes.push(Change { kind: "same", line: .None, text: l.clone() }) },
-                    .Unclear { line } => out.changes.push(Change { kind: "readme", line: .Some(r.line + 1 + line), text: "..." }),
+                    .Unclear { line } => out.changes.push(Change { kind: "readme", line: .Some(redtape.check.output_line(r) + line), text: "..." }),
                 }
             }
         },

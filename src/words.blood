@@ -82,6 +82,18 @@ pub fn goes_on(line: str, posix: bool) -> bool {
     i == last && quote == 0 && (posix || !is_path(line[start..last].clone()))
 }
 
+/// One line for `first`, which goes on, and the line after it. What a shell reads is the same. Only
+/// outside quotes does a line go on, so one space between words is as good as many.
+pub fn join(first: str, next: str) -> str {
+    let out = first[0..first.len() - 1].clone()
+    let rest = std.text.trim_start(next)
+    // In sh the space after a backslash is a part of the word and not between two.
+    let apart = out.is_empty() || (out.ends_with(" ") && !out.ends_with("\\ "))
+    if rest.len() < next.len() && !apart { out.push(" ") }
+    out.push(std.text.trim_end(rest))
+    out
+}
+
 /// Whether `word` is the beginning of a Windows path: it has a backslash or ends with a drive.
 priv fn is_path(word: str) -> bool {
     let n = word.len()

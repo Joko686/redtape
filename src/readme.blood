@@ -22,11 +22,12 @@ pub struct Options {
 
 /// One command and the output the README shows for it. `from..to` are the bytes of that
 /// output in the file, so an update can replace exactly them. `words` is the split command,
-/// or empty when a shell gets the whole line.
+/// or empty when a shell gets the whole line. The command takes `height` lines from `line` on.
 pub struct Command {
     text: str
     words: Vec<str>
     line: u64
+    height: u64
     expected: Vec<str>
     from: u64
     to: u64
@@ -333,24 +334,45 @@ priv fn words_of(text: str, line: u64) -> Vec<str> fails { BadMark } {
 /// Whether the shell of a block reads on after a backslash, as the relatives of sh do.
 priv fn is_posix(shell: str) -> bool { shell == "sh" || shell == "bash" || shell == "zsh" }
 
+/// Whether the command `text`, which ends on `line`, goes on in the next line.
+priv fn goes_on(text: str, shell: str, line: u64) -> bool fails { BadMark } {
+    let posix = is_posix(shell)
+    if !(shell.is_empty() || posix) || !redtape.words.goes_on(text, posix) { return false }
+    // Without a shell `src\` could be a folder, and then the next line is already output.
+    if !posix && text != "\\" && !text.ends_with(" \\") && !text.ends_with("\t\\") {
+        fail BadMark { line, why: "the '\\' at the end needs a space before it to continue the command; put a name that ends with '\\' in single quotes" }
+    }
+    true
+}
+
 /// The commands between the fences of a marked block: lines `first..end`, counted from 0.
 priv fn block_of(lines: Vec<Line>, first: u64, end: u64, indent: u64, move options: Options) -> Block fails { BadMark } {
     let commands: Vec<Command> = []
-    for k in first..end {
+    let k = first
+    while k < end {
         let line = unindent(lines[k].text, indent)
+        k += 1
+        // From here on `k` is also the number of the line, counted from 1.
         if prompt_of(line) is .Some(t) {
-            if t.is_empty() { fail BadMark { line: k + 1, why: "there is no command after the prompt" } }
-            if (options.shell.is_empty() || is_posix(options.shell)) && redtape.words.goes_on(t, is_posix(options.shell)) {
-                fail BadMark { line: k + 1, why: "the '\\' at the end would continue the command, but a command is one line; put a name that ends with '\\' in single quotes" }
+            if t.is_empty() { fail BadMark { line: k, why: "there is no command after the prompt" } }
+            let start = k
+            let text = t.clone()
+            while goes_on(text, options.shell, k)? {
+                let next = if k < end { unindent(lines[k].text, indent) } else { "" }
+                if next.trim().is_empty() || prompt_of(next).is_some() { fail BadMark { line: k, why: "the '\\' at the end continues the command, but nothing follows it" } }
+                k += 1
+                // A terminal prints this sign, but to a shell it would name a file.
+                if next.starts_with("> ") { fail BadMark { line: k, why: "leave out the '> ' in front of a continued line" } }
+                text = redtape.words.join(text, next)
             }
-            let words = if options.shell.is_empty() { words_of(t, k + 1)? } else { [] }
-            commands.push(Command { text: t.clone(), words, line: k + 1, expected: [], from: lines[k].next, to: lines[k].next })
+            let words = if options.shell.is_empty() { words_of(text, start)? } else { [] }
+            commands.push(Command { text, words, line: start, height: k + 1 - start, expected: [], from: lines[k - 1].next, to: lines[k - 1].next })
         } else if commands.is_empty() {
-            fail BadMark { line: k + 1, why: "a marked block must start with a command, written as '$$ command'" }
+            fail BadMark { line: k, why: "a marked block must start with a command, written as '$$ command'" }
         } else {
             let last = commands.len() - 1
             commands[last].expected.push(line)
-            commands[last].to = lines[k].next
+            commands[last].to = lines[k - 1].next
         }
     }
     if commands.is_empty() { fail BadMark { line: first, why: "the marked block is empty" } }
