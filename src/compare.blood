@@ -178,6 +178,15 @@ test "equal output, with spaces and empty lines at the end" {
     assert is_same(lines(["a\tb", "\tü\tc", "12345678\td"], ["a       b", "        ü       c", "12345678        d"], []))
 }
 
+test "the padding of a value that may vary does not count" {
+    for (a, b) in [("  9 files", " 10 files"), ("9 files", " 10 files"), ("[  5%] x", "[100%] x"), ("a  9  ok", "a 100 ok"), ("size:  9", "size:100"), ("|9  |", "|100|")] {
+        assert is_same(lines([a.clone()], [b.clone()], [.Number]))
+        assert !is_same(lines([a.clone()], [b.clone()], []))
+    }
+    // All other spaces still count, and so does a value that is gone.
+    for (a, b) in [("9 files  new", "9 files new"), ("  a 9", "a 9"), ("  files", "9 files")] { assert !is_same(lines([a.clone()], [b.clone()], [.Number])) }
+}
+
 test "a changed line is missing at its place and added" {
     let c = lines(["x", "tool 1.0.0", "z"], ["x", "tool 2.0.0", "z"], [])
     assert c == [Change.Same { text: "x" }, Change.Missing { line: 1, text: "tool 1.0.0" }, Change.Added { text: "tool 2.0.0" }, Change.Same { text: "z" }]
