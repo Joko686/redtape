@@ -17,6 +17,8 @@
 
 - Spaces beside a value that `ignore=` names do not count, because many programs fill up a shorter value with
   them. With `ignore=number`, `  9 files` matches ` 10 files` and `[  5%]` matches `[100%]`.
+- `ignore=size` for amounts of data such as `12KB`, `1.5MiB`, `3 GB`, `512 bytes` and `4.0K`. The unit may change
+  too.
 - `ignore=uuid` for values such as `0190163d-8694-739b-aea5-966c26f8ad91`.
 
 ### Marks and the action

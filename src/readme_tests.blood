@@ -85,7 +85,7 @@ test "every option is read" {
 }
 
 test "every kind of value has a name" {
-    for (name, kind) in [("date", Vary.Date), ("time", Vary.Time), ("duration", Vary.Duration), ("number", Vary.Number), ("hex", Vary.Hex), ("uuid", Vary.Uuid)] {
+    for (name, kind) in [("date", Vary.Date), ("time", Vary.Time), ("duration", Vary.Duration), ("number", Vary.Number), ("hex", Vary.Hex), ("uuid", Vary.Uuid), ("size", Vary.Size)] {
         assert options("ignore=$name", 1)?.ignore == [kind]
         assert why_of("<!-- redtape ignore=x -->\n```\n$$ a\n```\n").1.contains(name)
     }
