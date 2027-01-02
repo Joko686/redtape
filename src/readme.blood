@@ -330,6 +330,9 @@ priv fn words_of(text: str, line: u64) -> Vec<str> fails { BadMark } {
     }
 }
 
+/// Whether the shell of a block reads on after a backslash, as the relatives of sh do.
+priv fn is_posix(shell: str) -> bool { shell == "sh" || shell == "bash" || shell == "zsh" }
+
 /// The commands between the fences of a marked block: lines `first..end`, counted from 0.
 priv fn block_of(lines: Vec<Line>, first: u64, end: u64, indent: u64, move options: Options) -> Block fails { BadMark } {
     let commands: Vec<Command> = []
@@ -337,6 +340,9 @@ priv fn block_of(lines: Vec<Line>, first: u64, end: u64, indent: u64, move optio
         let line = unindent(lines[k].text, indent)
         if prompt_of(line) is .Some(t) {
             if t.is_empty() { fail BadMark { line: k + 1, why: "there is no command after the prompt" } }
+            if (options.shell.is_empty() || is_posix(options.shell)) && redtape.words.goes_on(t, is_posix(options.shell)) {
+                fail BadMark { line: k + 1, why: "the '\\' at the end would continue the command, but a command is one line; put a name that ends with '\\' in single quotes" }
+            }
             let words = if options.shell.is_empty() { words_of(t, k + 1)? } else { [] }
             commands.push(Command { text: t.clone(), words, line: k + 1, expected: [], from: lines[k].next, to: lines[k].next })
         } else if commands.is_empty() {
