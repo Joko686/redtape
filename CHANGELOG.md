@@ -8,6 +8,9 @@
 
 ### Marks and the action
 
+- A comment that is almost the mark is an error: `<!-- Redtape -->`, `<!-- redtape: timeout=3s -->` or a tab after
+  `redtape`. Before, it was skipped, and the check passed without running the block.
+
 ## [0.1.2]
 
 - `redtape update` keeps the `...` lines of a block that is out of date. Before, it replaced them with the
