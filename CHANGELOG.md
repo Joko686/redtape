@@ -4,9 +4,10 @@
 
 ### Commands
 
-- A command that ends with a backslash, as in `tool build \`, is an error. Before, only that line ran, the next
-  one counted as output and `redtape update` could replace it. Windows paths such as `C:\x\` still work, and so
-  does a backslash with `shell=cmd`, `shell=pwsh` or `shell=powershell`, where it does not continue a line.
+- A command that ends with a backslash goes on in the next line, as in a shell. Before, only the first line
+  ran, the next one counted as output and `redtape update` could replace it. Without `shell=` the backslash
+  needs a space before it, so that Windows paths such as `C:\x\` still work; `tool src\` is an error. With
+  `shell=cmd`, `shell=pwsh` and `shell=powershell` a backslash does not continue a line.
 
 ### Values that may vary
 

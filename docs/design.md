@@ -16,8 +16,8 @@ mytool 2.0.0
 ```
 ````
 
-- A line that starts with `$ ` is a command. The lines after it, up to the next `$ ` or the
-  end of the block, are its expected output.
+- A line that starts with `$ ` is a command, and a ` \` at its end continues it in the next line. The lines
+  after it, up to the next `$ ` or the end of the block, are its expected output.
 - A block without the mark is never run, whatever language it names.
 - A mark that is not directly followed by a fenced block is an error, not a silent skip. The same
   holds for a mark that shares its line with other text or goes over two lines.
@@ -46,9 +46,11 @@ An unknown option is an error, so a typo cannot switch a check off.
   so programs print what a reader would see, colours included.
 - Without `shell=` the line is split into words with quotes, and nothing else is special. A
   line that needs a pipe or a variable is refused with a hint instead of being run wrongly.
-- A command that ends with a backslash is refused, because readers expect it to go on in the next line. It
-  stays when it cannot mean that: at the end of a Windows path (`C:\x\`), in quotes or a comment, and for
-  `cmd`, `pwsh` and `powershell`. Any other name that ends with a backslash needs single quotes.
+- A backslash at the end continues the command in the next line. The lines become one before it runs. With
+  `cmd`, `pwsh` and `powershell` it does not, because there it means something else.
+- The backslash stays what it is at the end of a Windows path (`C:\x\`), in quotes and in a comment. Without
+  `shell=` one that directly follows another name, as in `tool src\`, is refused: it could be a folder, and
+  then the next line would be output. Single quotes make it a folder, a space before it continues the line.
 - At the time limit the whole process tree is ended.
 - The environment is a short list (`PATH` and what the system needs), not a copy of yours.
 

@@ -120,7 +120,7 @@ marked commands of a README you did not write, `redtape list` shows them without
 
 - Output is compared as text. A change of colour alone is not reported, but the image changes with it.
 - Commands that wait for input are not supported. Full-screen programs show their last screen.
-- A command is one line. A backslash that would continue it is an error.
+- A command can go on in the next line after ` \`, but not inside quotes and not with `shell=cmd` or PowerShell.
 - On Windows npm and similar programs are `.cmd` scripts. They need `shell=cmd`, and the same block then
   does not run on Linux and macOS.
 - The output of one command may have up to 1000 lines.
