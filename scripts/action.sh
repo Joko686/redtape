@@ -44,5 +44,10 @@ echo "::$token::"
 if [ -s "$work/report.json" ] && command -v jq > /dev/null; then
   jq -rf "$(dirname "$0")/notes.jq" "$work/report.json" | tr -d '\r'
 fi
+# A check without commands passes, which looks the same as a README that is right. Needs no jq.
+if [ "$code" = 0 ] && grep -qE '^ *"total": 0,' "$work/report.json"; then
+  name=${README//'%'/%25} name=${name//$'\r'/%0D} name=${name//$'\n'/%0A}
+  echo "::warning title=redtape::No command in $name is marked, so nothing was checked. Put <!-- redtape --> above a code block."
+fi
 if [ "$code" = 1 ]; then echo "Run 'redtape update $README' to write the new output."; fi
 exit "$code"
