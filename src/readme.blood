@@ -22,11 +22,12 @@ pub struct Options {
 
 /// One command and the output the README shows for it. `from..to` are the bytes of that
 /// output in the file, so an update can replace exactly them. `words` is the split command,
-/// or empty when a shell gets the whole line.
+/// or empty when a shell gets the whole line. The command takes `height` lines from `line` on.
 pub struct Command {
     text: str
     words: Vec<str>
     line: u64
+    height: u64
     expected: Vec<str>
     from: u64
     to: u64
@@ -344,7 +345,7 @@ priv fn block_of(lines: Vec<Line>, first: u64, end: u64, indent: u64, move optio
                 fail BadMark { line: k + 1, why: "the '\\' at the end would continue the command, but a command is one line; put a name that ends with '\\' in single quotes" }
             }
             let words = if options.shell.is_empty() { words_of(t, k + 1)? } else { [] }
-            commands.push(Command { text: t.clone(), words, line: k + 1, expected: [], from: lines[k].next, to: lines[k].next })
+            commands.push(Command { text: t.clone(), words, line: k + 1, height: 1, expected: [], from: lines[k].next, to: lines[k].next })
         } else if commands.is_empty() {
             fail BadMark { line: k + 1, why: "a marked block must start with a command, written as '$$ command'" }
         } else {
