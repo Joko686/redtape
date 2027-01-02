@@ -62,6 +62,20 @@ test "other comments are not marks" {
     assert r.blocks.is_empty() && r.unmarked.len() == 2
 }
 
+test "a comment that is almost the mark is an error" {
+    for mark in ["Redtape", "REDTAPE exit=1", "redtape: timeout=3s", "redtape:", "redtape\ttimeout=3s", "redtape, exit=1", "redtape=1", "redtape\u{a0}exit=1"] {
+        for text in ["<!-- $mark -->\n```\n$$ a\n```\n", "x\n\n<!--$mark-->\n", "See <!-- $mark -->\n"] {
+            let (at, why) = why_of(text)
+            assert at == (if text.starts_with("x") { 3u64 } else { 1 }) && why.contains("almost the mark")
+        }
+        // Text that readers see, and examples.
+        assert parse("Not `<!-- $mark -->`.\n\n```\n<!-- $mark -->\n```\n")?.blocks.is_empty()
+    }
+    for other in ["redtaped", "Redtaped: x", "see redtape", "see Redtape: x", "redtape-gui", "redtape.blood", "redtape/docs", "redtape_x"] {
+        assert parse("<!-- $other -->\n```\n$$ a\n```\n")?.blocks.is_empty()
+    }
+}
+
 test "every option is read" {
     let o = options("timeout=30s exit=1 width=100 shell=sh ignore=date,duration", 3)?
     assert o == Options { timeout_ms: 30_000, exit: 1, width: 100, shell: "sh", ignore: [.Date, .Duration] }

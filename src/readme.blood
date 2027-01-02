@@ -147,8 +147,12 @@ priv fn mark_of(lines: Vec<Line>, at: u64) -> Option<str> fails { BadMark } {
             if i % 2 == 1 { continue }
             let p = parts[i]
             let from = p.find("<!--") ?? p.len()
-            if mark_start(p[from..p.len()].clone()).is_some() {
+            let comment = p[from..p.len()].clone()
+            if mark_start(comment).is_some() {
                 fail BadMark { line: at + 1, why: "the mark needs a line of its own, directly above the code block" }
+            }
+            if is_near_mark(comment) {
+                fail BadMark { line: at + 1, why: "this is almost the mark, write <!-- redtape --> in small letters, with a space before its options" }
             }
         }
         return .None
@@ -162,6 +166,17 @@ priv fn mark_start(t: str) -> Option<str> {
     if !t.starts_with("<!--") { return .None }
     let body = t[4..t.find_from("-->", 4) ?? t.len()].trim()
     if body == "redtape" || body.starts_with("redtape ") { .Some(body) } else { .None }
+}
+
+/// Whether the comment `t` starts with is a mark with a slip, such as `<!-- Redtape -->` or
+/// `<!-- redtape: exit=1 -->`. A longer word or a name such as `redtape-gui` is something else.
+priv fn is_near_mark(t: str) -> bool {
+    if !t.starts_with("<!--") || mark_start(t).is_some() { return false }
+    let body = std.text.ascii_lower_str(t[4..t.find_from("-->", 4) ?? t.len()].trim())
+    if !body.starts_with("redtape") { return false }
+    if body.len() == 7 { return true }
+    let b = body.byte(7)
+    !(std.text.is_ascii_alnum(b) || b == '_' || b == '-' || b == '.' || b == '/')
 }
 
 /// `30s`, `500ms` or `2m` in milliseconds.
