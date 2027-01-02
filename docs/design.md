@@ -60,8 +60,9 @@ An unknown option is an error, so a typo cannot switch a check off.
 
 Both sides are compared as text, line by line, without colours and without spaces at the end
 of a line. `ignore=` names parts that change from run to run: `date`, `time`, `duration`,
-`number`, `hex`. They must still be there, only their value is free. A line that is just `...`
-in the README stands for any number of lines.
+`number`, `hex`. They must still be there, only their value is free. Spaces right beside such a
+value do not count, because programs that line up their columns fill a shorter value with them.
+A line that is just `...` in the README stands for any number of lines.
 
 An image counts as out of date when it shows something else than the run. If the block has
 `ignore=` or `...`, every run could give another image, so the old one stays as long as the text

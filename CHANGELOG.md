@@ -15,6 +15,9 @@
 
 ### Values that may vary
 
+- Spaces beside a value that `ignore=` names do not count, because many programs fill up a shorter value with
+  them. With `ignore=number`, `  9 files` matches ` 10 files` and `[  5%]` matches `[100%]`.
+
 ### Marks and the action
 
 ## [0.1.2]

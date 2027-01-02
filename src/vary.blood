@@ -2,7 +2,8 @@
 namespace redtape.vary
 
 /// `line` with every part named in `kinds` replaced by a placeholder, so two lines that differ
-/// only there are equal. A part that is missing on one side still shows.
+/// only there are equal. A part that is missing on one side still shows. The spaces around a
+/// part go with it: programs fill up a shorter value with them, as in `[  5%]` and `[100%]`.
 pub fn hide(line: str, kinds: [redtape.readme.Vary]) -> str {
     let s = line.clone()
     // The longest forms first: a date contains numbers, and a duration is a number with a unit.
@@ -19,15 +20,17 @@ priv fn has(kinds: [redtape.readme.Vary], k: redtape.readme.Vary) -> bool {
     false
 }
 
-/// Replaces what `find` recognises at a word start. `find` gives the length of the part, or 0.
+/// Replaces what `find` recognises at a word start, and the spaces around it. `find` gives the
+/// length of the part, or 0.
 priv fn each(s: str, name: str, find: (str, u64) -> u64) -> str {
     let out = std.bytes.Bytes.new()
     let i = 0u64
     while i < s.len() {
         let n = if i == 0 || !is_word(s.byte(i - 1)) { find(s, i) } else { 0 }
         if n > 0 {
+            while !out.is_empty() && out.byte(out.len() - 1) == ' ' { out.truncate(out.len() - 1) }
             out.push_str(name)
-            i += n
+            i = std.text.skip_bytes(s, i + n) { b => b == ' ' }
         } else {
             out.push_byte(s.byte(i))
             i += 1
@@ -138,27 +141,27 @@ priv fn hex_at(s: str, at: u64) -> u64 {
 }
 
 test "dates and times" {
-    assert hide("built 2027-01-31 at 14:05:09", [.Date, .Time]) == "built <date> at <time>"
-    assert hide("2027-01-31T14:05:09.123Z ok", [.Date]) == "<date> ok"
+    assert hide("built 2027-01-31 at 14:05:09", [.Date, .Time]) == "built<date>at<time>"
+    assert hide("2027-01-31T14:05:09.123Z ok", [.Date]) == "<date>ok"
     assert hide("2027-01-31T14:05:09+02:00", [.Date]) == "<date>"
-    assert hide("31.01.2027, 14:05", [.Date, .Time]) == "<date>, <time>"
+    assert hide("31.01.2027, 14:05", [.Date, .Time]) == "<date>,<time>"
     assert hide("version 1.2.3", [.Date, .Time]) == "version 1.2.3"
 }
 
 test "durations" {
     for d in ["3.2s", "15 ms", "1m 20s", "1m20s", "0.35 seconds", "12µs", "2 hours"] {
-        assert hide("done in $d.", [.Duration]) == "done in <duration>."
+        assert hide("done in $d.", [.Duration]) == "done in<duration>."
     }
     assert hide("3 files, 12 modules", [.Duration]) == "3 files, 12 modules"
 }
 
 test "numbers and hashes" {
-    assert hide("1,024 files, 7 new, v2", [.Number]) == "<number> files, <number> new, v2"
-    assert hide("85c4295 Fix decade at 0x7ff", [.Hex]) == "<hex> Fix decade at <hex>"
+    assert hide("1,024 files, 7 new, v2", [.Number]) == "<number>files,<number>new, v2"
+    assert hide("85c4295 Fix decade at 0x7ff", [.Hex]) == "<hex>Fix decade at<hex>"
     assert hide("defaced facade", [.Hex]) == "defaced facade"
 }
 
 test "only what is asked for is hidden, and text outside ASCII survives" {
     assert hide("grün 3s 2027-01-31", []) == "grün 3s 2027-01-31"
-    assert hide("grün 3s – fertig", [.Duration]) == "grün <duration> – fertig"
+    assert hide("grün 3s – fertig", [.Duration]) == "grün<duration>– fertig"
 }
