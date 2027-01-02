@@ -54,6 +54,41 @@ pub fn split(line: str) -> Vec<str> fails { Error } {
     words
 }
 
+/// Whether `line` ends with a backslash that means "read on in the next line". With `posix` the
+/// rules of sh count, where a backslash takes the meaning from any character. Without a shell a
+/// word such as `C:\x\` is a Windows path, which ends here.
+pub fn goes_on(line: str, posix: bool) -> bool {
+    if !line.ends_with("\\") { return false }
+    let last = line.len() - 1
+    let quote = 0u8
+    let start = 0u64
+    let i = 0u64
+    while i < last {
+        let c = line.byte(i)
+        if quote != 0 {
+            if c == quote { quote = 0 } else if c == '\\' && quote == '"' { i += 1 }
+        } else if c == '\'' || c == '"' {
+            quote = c
+        } else if c == ' ' || c == '\t' {
+            start = i + 1
+        } else if c == '#' && i == start {
+            return false
+        } else if c == '\\' && posix {
+            i += 1
+        }
+        i += 1
+    }
+    // Past the end, the last backslash itself belongs to the one before it.
+    i == last && quote == 0 && (posix || !is_path(line[start..last].clone()))
+}
+
+/// Whether `word` is the beginning of a Windows path: it has a backslash or ends with a drive.
+priv fn is_path(word: str) -> bool {
+    let n = word.len()
+    if word.contains("\\") { return true }
+    n >= 2 && word.byte(n - 1) == ':' && std.text.is_ascii_alpha(word.byte(n - 2)) && (n == 2 || !std.text.is_ascii_alnum(word.byte(n - 3)))
+}
+
 /// Words are cut only at ASCII characters, so the bytes stay valid text.
 priv fn text_of(b: std.bytes.Bytes) -> str {
     b.to_str() ?? ""

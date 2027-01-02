@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased]
+
+### Commands
+
+- A command that ends with a backslash, as in `tool build \`, is an error. Before, only that line ran, the next
+  one counted as output and `redtape update` could replace it. Windows paths such as `C:\x\` still work, and so
+  does a backslash with `shell=cmd`, `shell=pwsh` or `shell=powershell`, where it does not continue a line.
+
+### Values that may vary
+
+### Marks and the action
+
 ## [0.1.2]
 
 - `redtape update` keeps the `...` lines of a block that is out of date. Before, it replaced them with the

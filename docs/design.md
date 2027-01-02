@@ -46,6 +46,9 @@ An unknown option is an error, so a typo cannot switch a check off.
   so programs print what a reader would see, colours included.
 - Without `shell=` the line is split into words with quotes, and nothing else is special. A
   line that needs a pipe or a variable is refused with a hint instead of being run wrongly.
+- A command that ends with a backslash is refused, because readers expect it to go on in the next line. It
+  stays when it cannot mean that: at the end of a Windows path (`C:\x\`), in quotes or a comment, and for
+  `cmd`, `pwsh` and `powershell`. Any other name that ends with a backslash needs single quotes.
 - At the time limit the whole process tree is ended.
 - The environment is a short list (`PATH` and what the system needs), not a copy of yours.
 

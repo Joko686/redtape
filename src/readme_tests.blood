@@ -99,6 +99,19 @@ test "a line that needs a shell is refused, unless the mark names one" {
     assert why_of("<!-- redtape -->\n```\n$$ # only a comment\n```\n").0 == 3
 }
 
+test "a command that goes on after a backslash is refused" {
+    for (mark, line) in [("", "tool build \\"), ("", "tool build \\  "), ("", "tool --with=a,\\"), (" shell=sh", "tool build \\"), (" shell=bash", "tool C:\\x\\")] {
+        let (at, why) = why_of("<!-- redtape$mark -->\n```\n$$ $line\n    --release\n```\n")
+        assert at == 3 && why.contains("'\\' at the end")
+    }
+}
+
+test "a backslash at the end that belongs to the command stays" {
+    for (mark, line) in [("", "dir C:\\x\\"), ("", "dir D:\\"), ("", "tool --out=C:\\"), ("", "tool 'src\\'"), ("", "tool # a note \\"), (" shell=cmd", "dir \\"), (" shell=pwsh", "ls src\\"), (" shell=sh", "echo a\\\\"), (" shell=sh", "echo 'a\\'")] {
+        assert parse("<!-- redtape$mark -->\n```\n$$ $line\nx\n```\n")?.blocks[0].commands[0].text == line
+    }
+}
+
 test "the byte range of an output is exactly its lines, whatever the output" (seed: u64, mut random: std.Tape) {
     let parts = ["```", "~~~", "x", "", "  y", "\r", "ä", "<!-- redtape -->", "$$"]
     let text = "<!-- redtape -->\n````\n$$ a\n"
