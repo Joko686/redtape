@@ -137,7 +137,7 @@ priv fn pictures(found: redtape.gui.work.Found) -> Vec<Picture> {
         for i in next..next + b.commands.len() {
             let r = found.results[i]
             good = good && redtape.check.reason(r).is_none()
-            shots.push(redtape.svg.Shot { command: r.text.clone(), rows: [x.clone() for x in r.rows] })
+            shots.push(redtape.svg.Shot { command: r.text.clone(), lines: r.lines.clone(), rows: [x.clone() for x in r.rows] })
         }
         next += b.commands.len()
         if !good { continue }

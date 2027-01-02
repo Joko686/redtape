@@ -45,6 +45,16 @@ test "long lines are wrapped and the image is as wide as its longest line" {
     assert s.contains(">${std.text.repeat("m", 60)}</text>") && s.contains(">${std.text.repeat("m", 40)}</text>")
 }
 
+test "a command over several lines keeps them and is typed in one go" {
+    let shots: Vec<Shot> = [Shot { command: "a --b", lines: ["a \\", "  --b"], rows: [plain("out")] }]
+    let (lines, _) = layout(shots, .Light, 80)
+    assert [l.prompt for l in lines] == [true, false, false] && [l.typed for l in lines] == [true, true, false]
+    let s = draw(shots, .Light, 80, true)
+    assert s.contains("<title>Terminal: a --b</title>") && s.contains(">a \\</text>") && s.contains("x=\"34.8\" y=\"57\" textLength=\"25.2\">--b</text>")
+    // Each line is typed for itself, as with a long one that is wrapped.
+    assert times(s, "{animation:t") == 2 && times(s, "steps(3)") == 1 && times(s, "steps(5)") == 1
+}
+
 test "reverse swaps text and background" {
     let s = one("x", [redtape.run.Row { spans: [span("r", vt.Style { attrs: vt.ATTR_REVERSE, ..vt.Style.default() })] }], 80)
     assert s.contains("<path fill=\"#1f2328\" d=\"M18 40h8.4v24h-8.4z\"/>") && s.contains("{fill:#ffffff}")
