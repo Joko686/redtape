@@ -127,12 +127,15 @@ test "the report counts and keeps README lines" {
     let row = redtape.run.Row { spans: [redtape.run.Span { text: "new", style: vt.Style.default() }] }
     let results: Vec<redtape.check.Result> = [
         redtape.check.Result { text: "a", line: 3, verdict: .Outdated { changes: redtape.compare.lines(["old"], ["new"], []) }, rows: [row], timeout_ms: 1_000 },
+        redtape.check.Result { text: "c d", line: 7, lines: ["c \\", "d"], verdict: .Outdated { changes: redtape.compare.lines(["old"], ["new"], []) }, rows: [], timeout_ms: 1_000 },
         redtape.check.Result { text: "b", line: 5, verdict: .NotStarted { why: "gone" }, rows: [], timeout_ms: 1_000 },
     ]
     let r: Report = std.json.decode(report("R.md", readme, results, []))?
-    assert r.total == 2 && r.current == 0 && r.outdated == 1 && r.failed == 1
+    assert r.total == 3 && r.current == 0 && r.outdated == 2 && r.failed == 1
     assert r.commands[0].changes[0].line == .Some(4) && r.commands[0].changes[0].kind == "readme"
     assert r.commands[0].changes[1].kind == "printed" && r.commands[0].output == ["new"]
-    assert r.commands[1].reason == .Some("cannot be started: gone")
+    // One line for the command, and the output counts from below all of its lines.
+    assert r.commands[1].command == "c d" && r.commands[1].changes[0].line == .Some(9)
+    assert r.commands[2].reason == .Some("cannot be started: gone")
     assert r.unmarked.len() == 1 && r.unmarked[0].line == 8
 }

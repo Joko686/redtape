@@ -206,7 +206,9 @@ fn list(file: str) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     for b in r.blocks {
         for c in b.commands {
             marked += 1
-            out.push("$file:${c.line}  ${redtape.visible.text(shown(mask, c.text))}\n")
+            let place = "$file:${c.line}  "
+            let own = mask.for_command(c.text, [])
+            out.push("$place${redtape.visible.command(own.text(c.text), own.lines(c.lines), std.text.str_width(place))}\n")
         }
     }
     out.push(if marked == 0 { "No command is marked.\n" } else { "$marked marked, they run with redtape check.\n" })
@@ -237,6 +239,15 @@ test "list shows marked and unmarked commands" {
         std.sys.write_text("R.md", "<!-- redtape -->\n```\n$$ tool\n```\n```\n$$ rm x\n```\n")?
         assert list("R.md") == 0
         assert std.sys.Stdio.Capture.stdout_text()? == "R.md:3  tool\n1 marked, they run with redtape check.\n\nNot marked, never run:\nR.md:6  rm x\n"
+    }
+}
+
+test "list shows a command over several lines as the README does" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Env.Test } {
+        std.sys.Env.Test.set("DEPLOY_TOKEN", "test-token-123")
+        std.sys.write_text("R.md", "<!-- redtape -->\n```\n$$ tool build \\\n    --key test-token-123 \\  \n\t--all\nout\n$$ tool\n```\n")?
+        assert list("R.md") == 0
+        assert std.sys.Stdio.Capture.stdout_text()? == "R.md:3  tool build \\\n            --key *** \\\n            --all\nR.md:7  tool\n2 marked, they run with redtape check.\n"
     }
 }
 

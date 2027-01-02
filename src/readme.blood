@@ -22,12 +22,13 @@ pub struct Options {
 
 /// One command and the output the README shows for it. `from..to` are the bytes of that
 /// output in the file, so an update can replace exactly them. `words` is the split command,
-/// or empty when a shell gets the whole line. The command takes `height` lines from `line` on.
+/// or empty when a shell gets the whole line. A command over several lines has them in `lines`, as
+/// the README shows them, and joined in `text`. For any other command `lines` is empty.
 pub struct Command {
     text: str
     words: Vec<str>
     line: u64
-    height: u64
+    lines: Vec<str>
     expected: Vec<str>
     from: u64
     to: u64
@@ -357,6 +358,7 @@ priv fn block_of(lines: Vec<Line>, first: u64, end: u64, indent: u64, move optio
             if t.is_empty() { fail BadMark { line: k, why: "there is no command after the prompt" } }
             let start = k
             let text = t.clone()
+            let shown: Vec<str> = [t.clone()]
             while goes_on(text, options.shell, k)? {
                 let next = if k < end { unindent(lines[k].text, indent) } else { "" }
                 if next.trim().is_empty() || prompt_of(next).is_some() { fail BadMark { line: k, why: "the '\\' at the end continues the command, but nothing follows it" } }
@@ -364,9 +366,12 @@ priv fn block_of(lines: Vec<Line>, first: u64, end: u64, indent: u64, move optio
                 // A terminal prints this sign, but to a shell it would name a file.
                 if next.starts_with("> ") { fail BadMark { line: k, why: "leave out the '> ' in front of a continued line" } }
                 text = redtape.words.join(text, next)
+                // Spaces, because nobody can draw a tab.
+                shown.push("${std.text.repeat(" ", column_of(next, indent_of(next)))}${next.trim()}")
             }
             let words = if options.shell.is_empty() { words_of(text, start)? } else { [] }
-            commands.push(Command { text, words, line: start, height: k + 1 - start, expected: [], from: lines[k - 1].next, to: lines[k - 1].next })
+            if shown.len() == 1 { shown.clear() }
+            commands.push(Command { text, words, line: start, lines: shown, expected: [], from: lines[k - 1].next, to: lines[k - 1].next })
         } else if commands.is_empty() {
             fail BadMark { line: k, why: "a marked block must start with a command, written as '$$ command'" }
         } else {

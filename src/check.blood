@@ -17,8 +17,8 @@ pub enum Verdict {
 pub struct Result {
     text: str
     line: u64
-    /// How many lines of the README the command takes.
-    height: u64 = 1
+    /// The lines of a command that has several, see `redtape.readme.Command`.
+    lines: Vec<str> = []
     verdict: Verdict
     rows: Vec<redtape.run.Row>
     /// The time limit the mark set, for messages.
@@ -28,7 +28,7 @@ pub struct Result {
 }
 
 /// The line of the README where the output of a command starts.
-pub fn output_line(r: Result) -> u64 { r.line + r.height }
+pub fn output_line(r: Result) -> u64 { r.line + std.num.max(r.lines.len(), 1) }
 
 /// Runs every marked command of `readme`, which was read from `file`. Programs are searched in `dirs` before `PATH`.
 /// `on_start` gets the number of finished commands and the text of the next one. Once `alive`
@@ -55,7 +55,7 @@ pub fn all(file: str, readme: redtape.readme.Readme, dirs: Vec<str>, on_start: (
             if !alive() { break }
             let mask = block_mask.for_command(c.text, c.expected)
             let job = job_of(c, b.options, folder.path.clone(), env.clone())
-            let result = Result { text: mask.text(c.text), line: c.line, height: c.height, verdict: .Current, rows: [], timeout_ms: b.options.timeout_ms }
+            let result = Result { text: mask.text(c.text), line: c.line, lines: mask.lines(c.lines), verdict: .Current, rows: [], timeout_ms: b.options.timeout_ms }
             on_start(out.len(), result.text)
             let ran = try redtape.run.run(job) { => alive() }
             if !alive() { break }
@@ -130,7 +130,8 @@ pub fn report(file: str, results: Vec<Result>, images: Vec<redtape.images.File>,
     let s = ""
     let bad = 0u64
     for r in results {
-        let at = "$file:${r.line}  ${redtape.visible.text(r.text)}\n"
+        let place = "$file:${r.line}  "
+        let at = "$place${redtape.visible.command(r.text, r.lines, PAD.len() + std.text.str_width(place))}\n"
         if r.verdict is .Current {
             s.push("${ink("ok", GREEN, colours)}        $at")
             continue
