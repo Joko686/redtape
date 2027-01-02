@@ -70,6 +70,66 @@ priv fn date_at(s: str, at: u64) -> u64 {
         }
         if ends(s, at + n) { return n }
     }
+    named_date_at(s, at)
+}
+
+const DAYS: Vec<str> = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+const MONTHS: Vec<str> = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+/// `Fri Jan 2 14:05:09 2027 +0100` and `Fri, 2 Jan 2027 14:05:09 +0100`, as git prints them, and
+/// `Jan  2 14:05` or `Jan  2  2027` of ls. The name and the day alone are not enough.
+priv fn named_date_at(s: str, at: u64) -> u64 {
+    let i = at
+    if is_name(s, i, DAYS) { i = after_gap(s, if i + 3 < s.len() && s.byte(i + 3) == ',' { i + 4 } else { i + 3 }) }
+    let day = day_at(s, i)
+    if day > 0 {
+        i = after_gap(s, i + day)
+        if !is_name(s, i, MONTHS) { return 0 }
+        i = after_gap(s, i + 3)
+        if !is_year(s, i) { return 0 }
+        i += 4
+        let t = time_at(s, after_gap(s, i))
+        return (if t > 0 { after_gap(s, i) + t } else { i }) - at
+    }
+    if !is_name(s, i, MONTHS) { return 0 }
+    i = after_gap(s, i + 3)
+    i += day_at(s, i)
+    let end = 0u64
+    let t = time_at(s, after_gap(s, i))
+    if t > 0 { i = after_gap(s, i) + t; end = i }
+    if is_year(s, after_gap(s, i)) {
+        end = after_gap(s, i) + 4
+        let z = zone_at(s, after_gap(s, end))
+        if z > 0 { end = after_gap(s, end) + z }
+    }
+    if end > 0 { end - at } else { 0 }
+}
+
+/// The place after one or two spaces at `at`, or the end of `s` if there is none.
+priv fn after_gap(s: str, at: u64) -> u64 {
+    let to = std.text.skip_bytes(s, std.num.min(at, s.len())) { b => b == ' ' }
+    if to > at && to <= at + 2 { to } else { s.len() }
+}
+
+/// Whether the word at `at` is one of `names`, which have three letters.
+priv fn is_name(s: str, at: u64, names: Vec<str>) -> bool {
+    ends(s, at + 3) && names.any { n => std.text.matches_at(s, at, n) }
+}
+
+/// The length of a day of the month, `2` or `02`, or 0.
+priv fn day_at(s: str, at: u64) -> u64 {
+    let n = std.num.max(shape_at(s, at, "0"), shape_at(s, at, "00"))
+    if ends(s, at + n) { n } else { 0 }
+}
+
+priv fn is_year(s: str, at: u64) -> bool { shape_at(s, at, "0000") > 0 && ends(s, at + 4) }
+
+/// `+01:00` or `-0330`, or 0.
+priv fn zone_at(s: str, at: u64) -> u64 {
+    for shape in ["+00:00", "-00:00", "+0000", "-0000"] {
+        let n = shape_at(s, at, shape)
+        if n > 0 && ends(s, at + n) { return n }
+    }
     0
 }
 
@@ -77,13 +137,19 @@ priv fn date_at(s: str, at: u64) -> u64 {
 priv fn time_at(s: str, at: u64) -> u64 {
     let n = shape_at(s, at, "00:00")
     if n == 0 { return 0 }
-    n += shape_at(s, at + n, ":00")
+    let seconds = shape_at(s, at + n, ":00")
+    n += seconds
     if at + n + 1 < s.len() && s.byte(at + n) == '.' && is_digit(s.byte(at + n + 1)) {
         n += 1
         while at + n < s.len() && is_digit(s.byte(at + n)) { n += 1 }
     }
     if at + n < s.len() && s.byte(at + n) == 'Z' { n += 1 }
-    n += std.num.max(shape_at(s, at + n, "+00:00"), shape_at(s, at + n, "-00:00"))
+    n += zone_at(s, at + n)
+    // After a space only behind seconds, as git prints it: `14:05 +1000` could be anything.
+    if seconds > 0 && at + n < s.len() && s.byte(at + n) == ' ' {
+        let z = zone_at(s, at + n + 1)
+        if z > 0 { n += 1 + z }
+    }
     if ends(s, at + n) { n } else { 0 }
 }
 
@@ -182,6 +248,25 @@ test "dates and times" {
     assert hide("version 1.2.3", [.Date, .Time]) == "version 1.2.3"
 }
 
+test "dates with the name of the month, as git prints them" {
+    for d in ["Fri Jan 2 14:05:09 2027 +0100", "Fri Jan 2 14:05:09 2027", "Thu Dec 31 04:05:09 2026 -0330", "Fri, 2 Jan 2027 14:05:09 +0100", "2 Jan 2027", "Sat Jan  2 14:05:09 2027", "Jan 12 14:05", "Jan  2  2027", "Dec 31 2026"] {
+        assert hide("Date:   $d", [.Date]) == "Date:<date>"
+        assert hide("($d)", [.Number, .Time, .Date]) == "(<date>)"
+    }
+    // A month or a day alone is a word.
+    for line in ["Jan", "Fri", "Fri,", "Jan 2 ", "2 Jan", "Jan 14:05", "Jan 2027", "May 5 files", "Mar 12", "Fri 2", "Jan 2 20271", "Jan 123 2027", "XJan 2 2027", "Janu 2 2027", "2 January"] { assert hide(line, [.Date]) == line }
+}
+
+test "a zone after a space belongs to the time" {
+    assert hide("2027-01-02 14:05:09 +0100", [.Date, .Time]) == "<date><time>"
+    assert hide("at 14:05:09 -03:30, ok", [.Time]) == "at<time>, ok"
+    assert hide("14:05:09+0100", [.Time]) == "<time>"
+    assert hide("2027-01-02T14:05:09 +0100", [.Date]) == "<date>"
+    // Without seconds it could be a number of something.
+    assert hide("14:05 +1000 lines", [.Time]) == "<time>+1000 lines"
+    assert hide("14:05:09 +01000", [.Time]) == "<time>+01000"
+}
+
 test "durations" {
     for d in ["3.2s", "15 ms", "1m 20s", "1m20s", "0.35 seconds", "12µs", "2 hours"] {
         assert hide("done in $d.", [.Duration]) == "done in<duration>."
@@ -213,6 +298,14 @@ test "a UUID in either case, as a whole" {
         for bad in ["${id}0", "x$id", id[1..36].clone(), id.replace("-", "_")] { assert hide(bad, [.Uuid]) == bad }
     }
     assert hide("0190163g-8694-739b-aea5-966c26f8ad91", [.Uuid]) == "0190163g-8694-739b-aea5-966c26f8ad91"
+}
+
+test "any text can be read, also where it ends in the middle of a value" (seed: u64, mut random: std.Tape) {
+    let parts = ["Fri", ",", " ", " ", "Jan", "2", "14:05", ":09", "2027", "+0100", "-", "T", "0190163d", "KB", "ä", "."]
+    let s = ""
+    for _ in 0..random.pick(12) { s.push(parts[random.pick(parts.len())]) }
+    let t = hide(s, [.Date, .Time, .Duration, .Number, .Hex, .Uuid, .Size])
+    assert t == hide(t, [.Date, .Time, .Duration, .Number, .Hex, .Uuid, .Size])
 }
 
 test "only what is asked for is hidden, and text outside ASCII survives" {
