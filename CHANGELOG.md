@@ -10,6 +10,7 @@
 
 - A comment that is almost the mark is an error: `<!-- Redtape -->`, `<!-- redtape: timeout=3s -->` or a tab after
   `redtape`. Before, it was skipped, and the check passed without running the block.
+- The GitHub Action warns when no command of the README is marked. The job still passes.
 
 ## [0.1.2]
 

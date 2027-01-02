@@ -19,6 +19,8 @@ jobs:
 The job fails when a command prints something else than the README says, and the pull request shows
 the difference beside the line of the README.
 
+When no command is marked, nothing was checked. The job passes, with a warning that says so.
+
 | Input | Meaning | Default |
 | --- | --- | --- |
 | `readme` | The README to check | `README.md` |
