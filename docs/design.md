@@ -46,7 +46,8 @@ An unknown option is an error, so a typo cannot switch a check off.
   so programs print what a reader would see, colours included.
 - Without `shell=` the line is split into words with quotes, and nothing else is special. A
   line that needs a pipe or a variable is refused with a hint instead of being run wrongly.
-- A backslash at the end continues the command in the next line. The lines become one before it runs. With
+- A backslash at the end continues the command in the next line. The lines become one before it runs, and
+  `list`, the report and the images show them as they are in the README. With
   `cmd`, `pwsh` and `powershell` it does not, because there it means something else.
 - The backslash stays what it is at the end of a Windows path (`C:\x\`), in quotes and in a comment. Without
   `shell=` one that directly follows another name, as in `tool src\`, is refused: it could be a folder, and
