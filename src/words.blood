@@ -15,7 +15,7 @@ const SPECIAL: str = "|&;<>()`*?"
 
 /// The words of `line`. Quotes group words; in double quotes `\"` and `\\` stand for the
 /// second character. A backslash outside quotes is kept, so Windows paths work. A word that
-/// starts with `#` begins a comment.
+/// starts with `#` begins a comment. One that starts with `~` is a home folder.
 pub fn split(line: str) -> Vec<str> fails { Error } {
     let words: Vec<str> = []
     let word = std.bytes.Bytes.new()
@@ -45,6 +45,8 @@ pub fn split(line: str) -> Vec<str> fails { Error } {
             for s in 0..SPECIAL.len() {
                 if SPECIAL.byte(s) == c { fail Error.NeedsShell { sign: SPECIAL[s..s + 1].clone() } }
             }
+            if c == '~' && !open { fail Error.NeedsShell { sign: "~" } }
+            if c == '{' && is_list(line, i) { fail Error.NeedsShell { sign: "{" } }
             word.push_byte(c)
             open = true
         }
@@ -52,6 +54,26 @@ pub fn split(line: str) -> Vec<str> fails { Error } {
     }
     if open { words.push(text_of(word)) }
     words
+}
+
+/// Whether the brace at `at` begins a list such as `{a,b}` or `{1..3}`, which bash and zsh write out.
+/// Others stay as they are, such as the `{}` of find and `stash@{0}`.
+priv fn is_list(line: str, at: u64) -> bool {
+    let found = false
+    let i = at + 1
+    while i < line.len() {
+        let c = line.byte(i)
+        match c {
+            '}' => return found,
+            ' ' | '\t' => return false,
+            '\'' | '"' => i = std.text.skip_bytes(line, i + 1) { b => b != c },
+            ',' => found = true,
+            '.' => if line.byte(i - 1) != '{' && std.text.matches_at(line, i, "..") { found = true },
+            _ => {},
+        }
+        i += 1
+    }
+    false
 }
 
 /// Whether `line` ends with a backslash that means "read on in the next line". With `posix` the

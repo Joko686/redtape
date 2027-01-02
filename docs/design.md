@@ -45,7 +45,8 @@ An unknown option is an error, so a typo cannot switch a check off.
 - A command gets a real terminal (a pseudo-terminal on Linux and macOS, ConPTY on Windows),
   so programs print what a reader would see, colours included.
 - Without `shell=` the line is split into words with quotes, and nothing else is special. A
-  line that needs a pipe or a variable is refused with a hint instead of being run wrongly.
+  line that needs a pipe, a variable, a pattern such as `*.md`, the home folder (`~`) or a list (`{a,b}`) is
+  refused with a hint instead of being run wrongly. `[` goes to the program, as it is often plain text.
 - A backslash at the end continues the command in the next line. The lines become one before it runs, and
   `list`, the report and the images show them as they are in the README. With
   `cmd`, `pwsh` and `powershell` it does not, because there it means something else.
