@@ -34,3 +34,18 @@ test "a comment ends the line" {
     assert split("make test # takes a minute | or two")? == ["make", "test"]
     assert split("open page#top '#x'")? == ["open", "page#top", "#x"]
 }
+
+test "a backslash at the end reads on, unless it belongs to a path, a quote or a comment" {
+    for line in ["a \\", "a b\\", "a 'x y' \\", "a \"it's\" \\", "a x#y \\", "a key:\\"] {
+        assert goes_on(line, false) && goes_on(line, true)
+    }
+    for line in ["a", "", "a 'b\\", "a \"b \\", "a # b \\", "a \"\\\" \\"] {
+        assert !goes_on(line, false) && !goes_on(line, true)
+    }
+    // A shell takes the backslashes out of a path, so there it is no path.
+    for line in ["C:\\x\\", "a C:\\", "a --to=C:\\", "a ..\\x\\", "a \\\\host\\x\\"] {
+        assert !goes_on(line, false) && goes_on(line, true)
+    }
+    assert !goes_on("a \\\\", true) && goes_on("a \\\\\\", true)
+    assert goes_on("echo it\\'s \\", true)
+}
