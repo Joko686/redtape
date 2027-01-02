@@ -10,6 +10,8 @@
   `shell=cmd`, `shell=pwsh` and `shell=powershell` a backslash does not continue a line.
 - `redtape list`, the report and the images show such a command over several lines, as the README does. In the
   JSON report `command` is one line.
+- Without `shell=`, a word that starts with `~` and lists such as `{a,b}` and `{1..3}` are refused with a hint.
+  Before, the program got them as they are. In single quotes they still reach it.
 
 ### Values that may vary
 
