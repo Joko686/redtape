@@ -17,6 +17,9 @@
 
 - Spaces beside a value that `ignore=` names do not count, because many programs fill up a shorter value with
   them. With `ignore=number`, `  9 files` matches ` 10 files` and `[  5%]` matches `[100%]`.
+- `ignore=date` knows dates with the name of the month: `Fri Jan 2 14:05:09 2027 +0100` and
+  `Fri, 2 Jan 2027 14:05:09 +0100` of git, `Jan  2 14:05` of ls. The time and the zone in them belong to the date.
+- `ignore=time` takes a zone after a space with it, as in `14:05:09 +0100`.
 - `ignore=size` for amounts of data such as `12KB`, `1.5MiB`, `3 GB`, `512 bytes` and `4.0K`. The unit may change
   too.
 - `ignore=uuid` for values such as `0190163d-8694-739b-aea5-966c26f8ad91`.

@@ -63,7 +63,8 @@ Both sides are compared as text, line by line, without colours and without space
 of a line. `ignore=` names parts that change from run to run: `date`, `time`, `duration`,
 `number`, `hex`, `uuid`, `size`. They must still be there, only their value is free. Spaces right beside such a
 value do not count, because programs that line up their columns fill a shorter value with them.
-A line that is just `...` in the README stands for any number of lines.
+A `date` may have the name of its month in English, as in `Fri Jan 2 14:05:09 2027 +0100`, and then its time
+and zone are a part of it. A line that is just `...` in the README stands for any number of lines.
 
 An image counts as out of date when it shows something else than the run. If the block has
 `ignore=` or `...`, every run could give another image, so the old one stays as long as the text
