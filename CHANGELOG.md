@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Commands
+
+### Values that may vary
+
+### Marks and the action
+
 ## [0.1.2]
 
 - `redtape update` keeps the `...` lines of a block that is out of date. Before, it replaced them with the
